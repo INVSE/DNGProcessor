@@ -16,11 +16,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 11
+      # sdkmanager in the current command-line tools requires JDK 17.
+      - name: Set up JDK 17 for the SDK tools
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '11'
+          java-version: '17'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -29,6 +30,13 @@ jobs:
         run: |
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-28" "build-tools;29.0.2"
+
+      # Gradle 6.1.1 / AGP 4.0.1 run on JDK 11, not 17.
+      - name: Set up JDK 11 for the build
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
 
       - name: Build debug APK
         run: |
