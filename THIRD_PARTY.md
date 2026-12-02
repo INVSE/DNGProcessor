@@ -16,6 +16,9 @@ it is not a legal opinion.
 
 ## Shader material
 
+`res/raw/stage1_1_fs.glsl` follows the black-level/white-level linearisation from upstream, with the
+precision guard and output clamp adapted from `eszdman/DNGProcessor` commit `260031e`.
+
 Portions of the tone-mapping code and curve constants are derived from AOSP/CTS sources and Adobe Camera
 Raw reference curves. AOSP material is Apache License 2.0. The relevant commits are visible in the
 upstream history (`Use Google's old ACR3 tonemap curve`, `Use Google's newer CTS tonemap`). The exact

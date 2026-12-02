@@ -12,6 +12,8 @@ All notable changes to this fork are documented here. The format follows
   place only after the encoder succeeds. A failed or aborted write deletes the temporary file, throws
   instead of being swallowed, and never leaves a partial JPEG at the final path. The decoded bitmap is
   recycled on all paths.
+- The sensor-linearisation shader clamps its normalised output to `[0,1]` and uses `highp` only when the
+  fragment shader reports `GL_FRAGMENT_PRECISION_HIGH`, with a `mediump` fallback.
 
 ### Added
 
