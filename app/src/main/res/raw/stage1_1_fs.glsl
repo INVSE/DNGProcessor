@@ -1,7 +1,13 @@
 #version 300 es
 
+// highp is optional in ES 3.0 fragment shaders; fall back to mediump when it is unavailable.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+precision highp usampler2D;
+#else
 precision mediump float;
 precision mediump usampler2D;
+#endif
 
 uniform usampler2D rawBuffer;
 uniform int rawWidth;
@@ -84,5 +90,5 @@ void main() {
         */
     }
 
-    intermediate = g * (v - bl) / (whiteLevel - bl);
+    intermediate = clamp(g * (v - bl) / (whiteLevel - bl), 0.0, 1.0);
 }
