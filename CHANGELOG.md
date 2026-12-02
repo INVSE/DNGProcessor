@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to this fork are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and versions use the upstream
+`versionCode` plus a fork suffix.
+
+## [Unreleased]
+
+## [5-fork.1] - 2026-12-02
+
+### Fixed
+
+- Output files no longer keep a `.DNG` extension when the source filename uses uppercase or mixed-case
+  `.DNG`. The written file is always a JPEG (`.jpg`, or `_DNGP.jpg` when the suffix option is enabled).
+- RAW detection is now case-insensitive, so uppercase `.DNG` files are recognised by the background
+  scanner.
+- Provider-supplied output names are sanitised to prevent path separators from escaping the configured
+  output directory.
+- Null or empty display names fall back to a safe base name instead of crashing during output path
+  construction.
+
+### Changed
+
+- Fork version bumped to `5-fork.1` (`versionCode` 6).
+- Gradle wrapper is tracked as executable so `./gradlew` works after checkout.
+
+### Added
+
+- README with project overview, build instructions, pipeline summary, and known limitations.
+- `docs/ARCHITECTURE.md` with component and pipeline notes.
+- `CONTRIBUTING.md`, `SECURITY.md`, and `THIRD_PARTY.md`.
+- GitHub Actions Android build workflow.
+- Issue templates and pull-request template.
+
+### Baseline
+
+- Forked from `amirzaidi/DNGProcessor` at upstream `dev` commit `29a188b` ("Add launcher web icon",
+  2021-04-18).

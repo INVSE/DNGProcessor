@@ -1,0 +1,110 @@
+# Architecture
+
+This document describes the current code structure and the path a file takes from capture to JPEG.
+
+## High-level flow
+
+```
+BootReceiver / MainActivity
+        │
+        ▼
+DngScanJob (JobScheduler, content trigger on MediaStore.Images)
+        │  new image URI
+        ▼
+DngParseService (foreground IntentService, one job at a time)
+        │
+        ▼
+DngParser ── TIFF/DNG tags ──► SensorParams + ProcessParams
+        │
+        ▼
+StagePipeline (OpenGL ES 3.0, 48-row blocks)
+        │
+        ▼
+Bitmap → JPEG q95 → EXIF copy → MediaScanner
+```
+
+The original RAW is not modified unless **Delete original** is enabled. The output folder defaults to
+`DCIM/Processed` and is configurable.
+
+## Components
+
+| Component | Responsibility |
+|---|---|
+| `scheduler/BootReceiver` | Re-arms the scan job after boot. |
+| `scheduler/DngScanJob` | Receives MediaStore changes, filters DNG candidates, starts the service. |
+| `scheduler/DngParseService` | Single-threaded conversion worker with a foreground notification. |
+| `parser/ByteReader` | Reads the content URI into memory and builds an `ExifInterface`. |
+| `parser/TagParser`, `parser/TIFF`, `parser/TIFFTag` | Minimal TIFF/IFD reader. |
+| `parser/DngParser` | Extracts sensor metadata, device overrides, runs the pipeline, writes JPEG/EXIF. |
+| `parser/OpParser` | Reads `OpcodeList2` gain-map entries. |
+| `pipeline/StagePipeline` | Owns the ordered list of GPU stages and the stage-to-stage texture map. |
+| `pipeline/GLBlockProcessing` | Renders the final image block by block and reads it into the output bitmap. |
+| `gl/GLCore`, `gl/GLPrograms`, `gl/Texture`, `gl/TexturePool` | EGL context, shader programs, textures, and pooling. |
+| `colorspace/ColorspaceConverter` | Builds sensor → XYZ and output colour matrices from DNG tags. |
+| `device/*` | Per-model sensor/process corrections. |
+
+## Image pipeline
+
+The pipeline is a list of `Stage` objects. Each stage has one fragment shader and usually renders into a
+new texture; later stages read earlier textures through `StageMap`.
+
+1. **PreProcess** — normalises raw samples by black/white level, applies a gain map, handles bad pixels.
+2. **GreenDemosaic** — interpolates green at red/blue sites using directional gradients and a Su-style
+   correction.
+3. **ToIntermediate** — interpolates red/blue against green, applies white balance, reconstructs
+   highlights, converts sensor RGB to XYZ and then xyY.
+4. **EdgeMirror** — mirrors borders so later blurs do not sample invalid data.
+5. **DoubleExpose / Laplace / Merge** — optional exposure fusion: two virtual exposures, a Laplacian
+   pyramid, and weighted recombination of detail.
+6. **Analysis** — renders a low-resolution luma/chroma statistics image, feeds a histogram and auto-gamma.
+7. **BilateralFilter** — edge-aware smoothing; disabled by default in the current stage list.
+8. **MergeDetail** — applies the histogram transfer function and detail merge.
+9. **BlurLCE** — multi-scale local contrast enhancement on the luminance channel.
+10. **ToneMap** — xyY → XYZ → ProPhoto → sRGB, saturation mapping, ACR3 tone curve, sRGB encoding, dithering.
+
+Rendering uses 48-row tiles. Intermediate textures are FP16; the final image is ARGB_8888 and is read back
+with `glReadPixels` block by block.
+
+## DNG coverage
+
+The parser reads the following tags:
+
+- Image dimensions, strip offsets/counts.
+- CFA pattern and black/white levels.
+- Calibration illuminants, camera calibration matrices, colour matrices, forward matrices.
+- `AsShotNeutral`, `NoiseProfile` (parsed), `DefaultCropOrigin/Size`.
+- `OpcodeList2` gain map (four planes required).
+- `Model`, plus EXIF fields such as focal length, aperture, exposure time, and ISO.
+
+Known limitations:
+
+- `Compression`, `BitsPerSample`, `ActiveArea`, `DefaultScale`, `BlackLevelRepeatDim`, and `OpcodeList3`
+  are not interpreted. Tiled or losslessly compressed DNGs can decode incorrectly; packed 12-bit samples
+  are not supported.
+- A single-value `BlackLevel` is not expanded to a 2×2 pattern.
+- Only little-endian (`II`) TIFF files are accepted.
+- `AsShotWhiteXY` is not supported; `AsShotNeutral` is required.
+
+These are parser limitations, not camera-specific bugs. Improvements should include tests and real sample
+files.
+
+## Threading and lifecycle
+
+- `DngScanJob.onStartJob` runs on the JobScheduler thread and starts `DngParseService`.
+- `DngParseService` is an `IntentService`, so conversions are serialised on one worker thread.
+- The GL context is owned by `GLCore` and reused across images.
+- A foreground notification reports progress; the notification channel is created by `MainActivity`.
+- The app declares `largeHeap` because the pipeline holds several full-resolution FP16 textures.
+
+## Colour and device profiles
+
+`ColorspaceConverter` builds a sensor → XYZ matrix from the DNG colour matrices and calibration
+illuminants, interpolating between the two reference illuminants. `DeviceMap` applies optional per-model
+overrides for colour matrices, saturation, and gain maps. The generic profile is used when the model is
+not listed.
+
+## Output
+
+`DngParser` writes a JPEG at quality 95, copies a small set of EXIF fields (orientation, date/time,
+make/model, software, resolution), optionally writes focal length/aperture/exposure/ISO, and asks
+MediaStore to index the result. Output naming is handled by `util/Path`.
