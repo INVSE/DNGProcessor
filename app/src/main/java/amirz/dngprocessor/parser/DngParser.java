@@ -225,6 +225,9 @@ public class DngParser {
                     + photometricTag.getInt() + " (only CFA is supported)");
         }
 
+        TIFFTag bitsTag = tags.get(TIFF.TAG_BitsPerSample);
+        int bitsPerSample = bitsTag != null ? bitsTag.getInt() : 16;
+
         byte[] rawImageInput;
         if (compression == 1) {
             TIFFTag sppTag = tags.get(TIFF.TAG_SamplesPerPixel);
@@ -232,23 +235,25 @@ public class DngParser {
                 throw new ParseException("Uncompressed DNG with SamplesPerPixel="
                         + sppTag.getInt() + " (LinearRaw) is not supported");
             }
-            // Uncompressed strips: unchanged from the original parser.
             int[] stripOffsets = getTag(tags, TIFF.TAG_StripOffsets).getIntArray();
             int[] stripByteCounts = getTag(tags, TIFF.TAG_StripByteCounts).getIntArray();
 
             if (stripOffsets.length != stripByteCounts.length) {
-                throw new RuntimeException("StripOffsets was not equal to StripByteCounts");
+                throw new ParseException("StripOffsets was not equal to StripByteCounts");
             }
 
-            sensor.inputStride = stripByteCounts[0];
+            TIFFTag rowsTag = tags.get(TIFF.TAG_RowsPerStrip);
+            int rowsPerStrip = rowsTag != null ? rowsTag.getInt() : sensor.inputHeight;
+            TIFFTag linearizationTag = tags.get(TIFF.TAG_LinearizationTable);
+            int[] linearizationTable = linearizationTag != null
+                    ? linearizationTag.getIntArray() : null;
 
-            rawImageInput = new byte[sensor.inputWidth * sensor.inputHeight * 2];
-            int rawImageOffset = 0;
-            for (int i = 0; i < stripOffsets.length; i++) {
-                ((ByteBuffer) wrap.position(stripOffsets[i]))
-                        .get(rawImageInput, rawImageOffset, stripByteCounts[i]);
-                rawImageOffset += stripByteCounts[i];
-            }
+            rawImageInput = UncompressedReader.read(
+                    wrap.array(), wrap.arrayOffset(), wrap.arrayOffset() + wrap.limit(),
+                    stripOffsets, stripByteCounts,
+                    sensor.inputWidth, sensor.inputHeight, rowsPerStrip,
+                    bitsPerSample, linearizationTable);
+            sensor.inputStride = sensor.inputWidth * 2;
         } else if (compression == 7) {
             rawImageInput = readLosslessJpeg(wrap, tags, sensor.inputWidth, sensor.inputHeight);
             sensor.inputStride = sensor.inputWidth * 2;
@@ -268,8 +273,6 @@ public class DngParser {
                 blackLevelTag != null ? blackLevelTag.getIntArray() : null,
                 repeatDimTag != null ? repeatDimTag.getIntArray() : null);
 
-        TIFFTag bitsTag = tags.get(TIFF.TAG_BitsPerSample);
-        int bitsPerSample = bitsTag != null ? bitsTag.getInt() : 16;
         TIFFTag whiteLevelTag = tags.get(TIFF.TAG_WhiteLevel);
         sensor.whiteLevel = whiteLevelTag != null
                 ? whiteLevelTag.getInt() : (1 << bitsPerSample) - 1;

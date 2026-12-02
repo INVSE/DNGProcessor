@@ -42,6 +42,7 @@ public class TIFF {
     public static final int TAG_UniqueCameraModel = 50708;
     public static final int TAG_CFAPlaneColor = 50710;
     public static final int TAG_CFALayout = 50711;
+    public static final int TAG_LinearizationTable = 50712;
     public static final int TAG_BlackLevelRepeatDim = 50713;
     public static final int TAG_BlackLevel = 50714;
     public static final int TAG_WhiteLevel = 50717;

@@ -8,6 +8,10 @@ All notable changes to this fork are documented here. The format follows
 
 ### Fixed
 
+- Uncompressed CFA data is no longer assumed to be 16-bit. 8-bit samples are expanded
+  through `LinearizationTable` strip by strip, which fixes cameras such as the Leica M8
+  (8-bit samples, 16 rows per strip) that previously produced a half-filled buffer and a
+  white/black image.
 - DNG metadata that is valid but incomplete no longer aborts a conversion. A single `BlackLevel`
   value or `BlackLevelRepeatDim` block is expanded to the four CFA positions, a missing `WhiteLevel`
   falls back to `BitsPerSample`, `ColorMatrix2`/`CalibrationIlluminant2` default to the first
