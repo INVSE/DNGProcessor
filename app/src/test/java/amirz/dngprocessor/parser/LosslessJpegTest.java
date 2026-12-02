@@ -227,6 +227,41 @@ public class LosslessJpegTest {
     }
 
     @Test
+    public void decodesInterleavedComponentsWithRestartMarkers() {
+        int width = 7;
+        int height = 5;
+        int components = 2;
+        // An MCU is one sample per component, i.e. one pixel position. With
+        // interval 3 a marker appears every 3 pixels, not every 3 samples, so
+        // markers land inside a row.
+        int interval = 3;
+        int[][] rows = randomRows(width, height, components, 12, 8001);
+        byte[] jpeg = encode(width, height, components, 12, 4, 0, interval, rows, false);
+
+        assertEquals(expectedRestarts(width * height, interval), countRestarts(jpeg));
+
+        LosslessJpeg.Image image = LosslessJpeg.decode(jpeg, 0, jpeg.length);
+        assertEquals(components, image.components);
+        assertRows(rows, image, 0);
+    }
+
+    @Test
+    public void decodesInterleavedComponentsWithRowAlignedRestarts() {
+        int width = 6;
+        int height = 4;
+        int components = 2;
+        int interval = width;
+        int[][] rows = randomRows(width, height, components, 8, 8101);
+        byte[] jpeg = encode(width, height, components, 8, 7, 0, interval, rows, false);
+
+        assertEquals(expectedRestarts(width * height, interval), countRestarts(jpeg));
+
+        LosslessJpeg.Image image = LosslessJpeg.decode(jpeg, 0, jpeg.length);
+        assertEquals(components, image.components);
+        assertRows(rows, image, 0);
+    }
+
+    @Test
     public void appliesPointTransformWithoutOverflow() {
         int width = 9;
         int height = 4;
@@ -306,8 +341,44 @@ public class LosslessJpegTest {
         }
     }
 
+    private static void assertRows(int[][] rows, LosslessJpeg.Image image, int pt) {
+        int height = rows.length;
+        int components = image.components;
+        int width = rows[0].length / components;
+        assertEquals(width, image.width);
+        assertEquals(height, image.height);
+        assertEquals((long) width * height * components, image.samples.length);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                for (int c = 0; c < components; c++) {
+                    int expected = (rows[y][x * components + c] >> pt) << pt;
+                    assertEquals("sample " + x + "," + y + "/" + c, expected,
+                            image.samples[(y * width + x) * components + c]);
+                }
+            }
+        }
+    }
+
     private static int expectedRestarts(int samples, int interval) {
         return (samples - 1) / interval;
+    }
+
+    /**
+     * Random image where every pixel carries {@code components} samples, laid
+     * out row-major with the components inside the pixel.
+     */
+    private static int[][] randomRows(int width, int height, int components, int precision,
+                                      long seed) {
+        int mask = (1 << precision) - 1;
+        int[][] rows = new int[height][width * components];
+        long state = seed;
+        for (int y = 0; y < height; y++) {
+            for (int i = 0; i < width * components; i++) {
+                state = state * 6364136223846793005L + 1442695040888963407L;
+                rows[y][i] = (int) ((state >>> 33) & mask);
+            }
+        }
+        return rows;
     }
 
     private static int[][] randomImage(int width, int height, int precision, long seed) {
@@ -389,6 +460,18 @@ public class LosslessJpegTest {
 
     private static byte[] encode(int width, int height, int precision, int predictor, int pt,
                                  int restartInterval, int[][] pixels, boolean wrapAtPrecision) {
+        return encode(width, height, 1, precision, predictor, pt, restartInterval, pixels,
+                wrapAtPrecision);
+    }
+
+    /**
+     * Encodes a lossless JPEG with {@code components} 1x1 components in a single
+     * interleaved scan. {@code rows[y][x * components + c]} is the sample of
+     * component {@code c} at pixel {@code x}.
+     */
+    private static byte[] encode(int width, int height, int components, int precision,
+                                 int predictor, int pt, int restartInterval, int[][] rows,
+                                 boolean wrapAtPrecision) {
         BitWriter out = new BitWriter();
         out.raw(0xFF);
         out.raw(0xD8);
@@ -405,17 +488,19 @@ public class LosslessJpegTest {
             out.raw(value);
         }
 
-        // SOF3: lossless, Huffman, one 1x1 component.
+        // SOF3: lossless, Huffman, all components 1x1.
         out.raw(0xFF);
         out.raw(0xC3);
-        out.raw16(8 + 3);
+        out.raw16(8 + 3 * components);
         out.raw(precision);
         out.raw16(height);
         out.raw16(width);
-        out.raw(1);
-        out.raw(1);
-        out.raw(0x11);
-        out.raw(0x00);
+        out.raw(components);
+        for (int c = 1; c <= components; c++) {
+            out.raw(c);
+            out.raw(0x11);
+            out.raw(0x00);
+        }
 
         if (restartInterval > 0) {
             out.raw(0xFF);
@@ -424,21 +509,24 @@ public class LosslessJpegTest {
             out.raw16(restartInterval);
         }
 
-        // SOS: one component, DC table 0, predictor, Pt = Al.
+        // SOS: every component in one scan, DC table 0, predictor, Pt = Al.
         out.raw(0xFF);
         out.raw(0xDA);
-        out.raw16(2 + 1 + 2 + 3);
-        out.raw(1);
-        out.raw(1);
-        out.raw(0x00);
+        out.raw16(6 + 2 * components);
+        out.raw(components);
+        for (int c = 1; c <= components; c++) {
+            out.raw(c);
+            out.raw(0x00);
+        }
         out.raw(predictor);
         out.raw(0);
         out.raw(pt);
 
-        int[][] coded = new int[height][width];
+        int rowLen = width * components;
+        int[][] coded = new int[height][rowLen];
         for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                coded[y][x] = pixels[y][x] >> pt;
+            for (int i = 0; i < rowLen; i++) {
+                coded[y][i] = rows[y][i] >> pt;
             }
         }
 
@@ -451,36 +539,42 @@ public class LosslessJpegTest {
         for (int y = 0; y < height; y++) {
             boolean restartedAtRowEnd = false;
             for (int x = 0; x < width; x++) {
-                int value = coded[y][x];
-                int prediction;
-                if (firstPixel) {
-                    prediction = initial;
-                } else if (firstRow) {
-                    prediction = x == 0 ? initial : coded[y][x - 1];
-                } else if (x == 0) {
-                    prediction = coded[y - 1][0];
-                } else {
-                    prediction = predict(predictor, coded[y][x - 1], coded[y - 1][x],
-                            coded[y - 1][x - 1]);
-                }
+                for (int c = 0; c < components; c++) {
+                    int index = x * components + c;
+                    int value = coded[y][index];
+                    int prediction;
+                    if (firstPixel) {
+                        prediction = initial;
+                    } else if (firstRow) {
+                        prediction = x == 0 ? initial : coded[y][index - components];
+                    } else if (x == 0) {
+                        prediction = coded[y - 1][c];
+                    } else {
+                        prediction = predict(predictor, coded[y][index - components],
+                                coded[y - 1][index], coded[y - 1][index - components]);
+                    }
 
-                int difference;
-                if (wrapAtPrecision && precision < 16) {
-                    difference = value - prediction;
-                    int modulus = 1 << precision;
-                    if (difference >= modulus / 2) {
-                        difference -= modulus;
-                    } else if (difference < -modulus / 2) {
-                        difference += modulus;
+                    int difference;
+                    if (wrapAtPrecision && precision < 16) {
+                        difference = value - prediction;
+                        int modulus = 1 << precision;
+                        if (difference >= modulus / 2) {
+                            difference -= modulus;
+                        } else if (difference < -modulus / 2) {
+                            difference += modulus;
+                        }
+                    } else {
+                        difference = (value - prediction) & 0xFFFF;
+                        if (difference > 0x7FFF) {
+                            difference -= 0x10000;
+                        }
                     }
-                } else {
-                    difference = (value - prediction) & 0xFFFF;
-                    if (difference > 0x7FFF) {
-                        difference -= 0x10000;
-                    }
+                    writeDifference(out, difference);
                 }
-                writeDifference(out, difference);
                 firstPixel = false;
+
+                // Restart intervals count MCUs; for an interleaved lossless
+                // scan one MCU is a single pixel position, not one sample.
 
                 if (restartInterval > 0 && (y != height - 1 || x != width - 1)) {
                     if (--remaining == 0) {
