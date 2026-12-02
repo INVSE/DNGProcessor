@@ -33,8 +33,8 @@ void main() {
     if (pxInfo == 0) {
         v = float(texelFetch(rawBuffer, xy, 0).x);
     } else {
-        uint vx;
-        int c;
+        uint vx = 0u;
+        int c = 0;
         if ((pxInfo & 1) > 0) {
             // HORIZONTAL INTERPOLATE
             for (int j = -2; j <= 2; j += 4) {

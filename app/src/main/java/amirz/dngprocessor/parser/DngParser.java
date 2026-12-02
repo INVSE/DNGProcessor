@@ -12,6 +12,7 @@ import android.util.SparseArray;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 import amirz.dngprocessor.pipeline.StagePipeline;
 import amirz.dngprocessor.util.AtomicFile;
@@ -218,8 +219,19 @@ public class DngParser {
         TIFFTag compressionTag = tags.get(TIFF.TAG_Compression);
         int compression = compressionTag != null ? compressionTag.getInt() : 1;
 
+        TIFFTag photometricTag = tags.get(TIFF.TAG_PhotometricInterpretation);
+        if (photometricTag != null && photometricTag.getInt() != TIFF.PHOTOMETRIC_CFA) {
+            throw new ParseException("Unsupported DNG photometric interpretation "
+                    + photometricTag.getInt() + " (only CFA is supported)");
+        }
+
         byte[] rawImageInput;
         if (compression == 1) {
+            TIFFTag sppTag = tags.get(TIFF.TAG_SamplesPerPixel);
+            if (sppTag != null && sppTag.getInt() != 1) {
+                throw new ParseException("Uncompressed DNG with SamplesPerPixel="
+                        + sppTag.getInt() + " (LinearRaw) is not supported");
+            }
             // Uncompressed strips: unchanged from the original parser.
             int[] stripOffsets = getTag(tags, TIFF.TAG_StripOffsets).getIntArray();
             int[] stripByteCounts = getTag(tags, TIFF.TAG_StripByteCounts).getIntArray();
@@ -246,10 +258,33 @@ public class DngParser {
 
         sensor.cfaVal = getTag(tags, TIFF.TAG_CFAPattern).getByteArray();
         sensor.cfa = CFAPattern.get(sensor.cfaVal);
-        sensor.blackLevelPattern = getTag(tags, TIFF.TAG_BlackLevel).getIntArray();
-        sensor.whiteLevel = getTag(tags, TIFF.TAG_WhiteLevel).getInt();
-        sensor.referenceIlluminant1 = getTag(tags, TIFF.TAG_CalibrationIlluminant1).getInt();
-        sensor.referenceIlluminant2 = getTag(tags, TIFF.TAG_CalibrationIlluminant2).getInt();
+        if (sensor.cfa < 0) {
+            throw new ParseException("Unsupported CFA pattern " + Arrays.toString(sensor.cfaVal));
+        }
+
+        TIFFTag blackLevelTag = tags.get(TIFF.TAG_BlackLevel);
+        TIFFTag repeatDimTag = tags.get(TIFF.TAG_BlackLevelRepeatDim);
+        sensor.blackLevelPattern = RawLevels.expandBlackLevel(
+                blackLevelTag != null ? blackLevelTag.getIntArray() : null,
+                repeatDimTag != null ? repeatDimTag.getIntArray() : null);
+
+        TIFFTag bitsTag = tags.get(TIFF.TAG_BitsPerSample);
+        int bitsPerSample = bitsTag != null ? bitsTag.getInt() : 16;
+        TIFFTag whiteLevelTag = tags.get(TIFF.TAG_WhiteLevel);
+        sensor.whiteLevel = whiteLevelTag != null
+                ? whiteLevelTag.getInt() : (1 << bitsPerSample) - 1;
+        for (int level : sensor.blackLevelPattern) {
+            if (sensor.whiteLevel <= level) {
+                throw new ParseException("WhiteLevel " + sensor.whiteLevel
+                        + " is not above black level " + level);
+            }
+        }
+
+        TIFFTag illuminant1Tag = tags.get(TIFF.TAG_CalibrationIlluminant1);
+        TIFFTag illuminant2Tag = tags.get(TIFF.TAG_CalibrationIlluminant2);
+        sensor.referenceIlluminant1 = illuminant1Tag != null ? illuminant1Tag.getInt() : 0;
+        sensor.referenceIlluminant2 = illuminant2Tag != null
+                ? illuminant2Tag.getInt() : sensor.referenceIlluminant1;
         TIFFTag CC1 = tags.get(TIFF.TAG_CameraCalibration1);
         TIFFTag CC2 = tags.get(TIFF.TAG_CameraCalibration2);
         if (CC1 != null && CC2 != null) {
@@ -257,7 +292,21 @@ public class DngParser {
             sensor.calibrationTransform2 = CC2.getFloatArray();
         }
         sensor.colorMatrix1 = getTag(tags, TIFF.TAG_ColorMatrix1).getFloatArray();
-        sensor.colorMatrix2 = getTag(tags, TIFF.TAG_ColorMatrix2).getFloatArray();
+        if (sensor.colorMatrix1.length < 9) {
+            throw new ParseException("ColorMatrix1 has " + sensor.colorMatrix1.length
+                    + " values, expected 9");
+        }
+        TIFFTag colorMatrix2Tag = tags.get(TIFF.TAG_ColorMatrix2);
+        if (colorMatrix2Tag != null) {
+            sensor.colorMatrix2 = colorMatrix2Tag.getFloatArray();
+            if (sensor.colorMatrix2.length < 9) {
+                throw new ParseException("ColorMatrix2 has " + sensor.colorMatrix2.length
+                        + " values, expected 9");
+            }
+        } else {
+            // A single-illuminant profile is valid; reuse the first matrix.
+            sensor.colorMatrix2 = Arrays.copyOf(sensor.colorMatrix1, 9);
+        }
         if (pref.forwardMatrix.get()) {
             TIFFTag fm1 = tags.get(TIFF.TAG_ForwardMatrix1);
             TIFFTag fm2 = tags.get(TIFF.TAG_ForwardMatrix2);
@@ -266,12 +315,38 @@ public class DngParser {
                 sensor.forwardTransform2 = fm2.getFloatArray();
             }
         }
-        Rational[] asShotNeutral = getTag(tags, TIFF.TAG_AsShotNeutral).getRationalArray();
-        sensor.neutralColorPoint = new float[] {
-                asShotNeutral[0].floatValue(),
-                asShotNeutral[1].floatValue(),
-                asShotNeutral[2].floatValue()
-        };
+        TIFFTag asShotNeutralTag = tags.get(TIFF.TAG_AsShotNeutral);
+        if (asShotNeutralTag != null) {
+            Rational[] asShotNeutral = asShotNeutralTag.getRationalArray();
+            if (asShotNeutral.length < 3
+                    || asShotNeutral[0] == null || asShotNeutral[1] == null
+                    || asShotNeutral[2] == null) {
+                throw new ParseException("AsShotNeutral has fewer than 3 values");
+            }
+            float red = asShotNeutral[0].floatValue();
+            float green = asShotNeutral[1].floatValue();
+            float blue = asShotNeutral[2].floatValue();
+            if (!(red > 0f) || !(green > 0f) || !(blue > 0f)) {
+                throw new ParseException("AsShotNeutral contains a non-positive value");
+            }
+            sensor.neutralColorPoint = new float[]{red, green, blue};
+        } else {
+            TIFFTag whiteXYTag = tags.get(TIFF.TAG_AsShotWhiteXY);
+            if (whiteXYTag == null) {
+                throw new ParseException(
+                        "DNG has neither AsShotNeutral nor AsShotWhiteXY");
+            }
+            float[] xy = whiteXYTag.getFloatArray();
+            if (xy.length < 2) {
+                throw new ParseException("AsShotWhiteXY has fewer than 2 values");
+            }
+            sensor.neutralColorPoint =
+                    RawLevels.neutralFromWhiteXY(xy[0], xy[1], sensor.colorMatrix1);
+            if (sensor.neutralColorPoint == null) {
+                throw new ParseException("Cannot derive the camera neutral from AsShotWhiteXY "
+                        + xy[0] + "," + xy[1]);
+            }
+        }
 
         TIFFTag noiseProfile = tags.get(TIFF.TAG_NoiseProfile);
         if (noiseProfile == null) {
@@ -280,12 +355,17 @@ public class DngParser {
             sensor.noiseProfile = noiseProfile.getFloatArray();
         }
 
-        int[] defaultCropOrigin = getTag(tags, TIFF.TAG_DefaultCropOrigin).getIntArray();
-        sensor.outputOffsetX = defaultCropOrigin[0];
-        sensor.outputOffsetY = defaultCropOrigin[1];
-
-        int[] defaultCropSize = getTag(tags, TIFF.TAG_DefaultCropSize).getIntArray();
-        Bitmap argbOutput = Bitmap.createBitmap(defaultCropSize[0], defaultCropSize[1], Bitmap.Config.ARGB_8888);
+        TIFFTag activeAreaTag = tags.get(TIFF.TAG_ActiveArea);
+        TIFFTag cropOriginTag = tags.get(TIFF.TAG_DefaultCropOrigin);
+        TIFFTag cropSizeTag = tags.get(TIFF.TAG_DefaultCropSize);
+        int[] crop = RawLevels.defaultCrop(
+                activeAreaTag != null ? activeAreaTag.getIntArray() : null,
+                cropOriginTag != null ? cropOriginTag.getIntArray() : null,
+                cropSizeTag != null ? cropSizeTag.getIntArray() : null,
+                sensor.inputWidth, sensor.inputHeight);
+        sensor.outputOffsetX = crop[0];
+        sensor.outputOffsetY = crop[1];
+        Bitmap argbOutput = Bitmap.createBitmap(crop[2], crop[3], Bitmap.Config.ARGB_8888);
 
         TIFFTag Op2 = tags.get(TIFF.TAG_OpcodeList2);
         if (Op2 != null) {

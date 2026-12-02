@@ -53,6 +53,7 @@ public class TIFF {
     public static final int TAG_CameraCalibration1 = 50723;
     public static final int TAG_CameraCalibration2 = 50724;
     public static final int TAG_AsShotNeutral = 50728;
+    public static final int TAG_AsShotWhiteXY = 50729;
     public static final int TAG_CalibrationIlluminant1 = 50778;
     public static final int TAG_CalibrationIlluminant2 = 50779;
     public static final int TAG_ActiveArea = 50829;
@@ -61,6 +62,9 @@ public class TIFF {
     public static final int TAG_OpcodeList2 = 51009;
     public static final int TAG_OpcodeList3 = 51022;
     public static final int TAG_NoiseProfile = 51041;
+
+    /** PhotometricInterpretation for CFA (Bayer) data. */
+    public static final int PHOTOMETRIC_CFA = 32803;
 
     public static final int TYPE_Byte = 1;
     public static final int TYPE_String = 2;

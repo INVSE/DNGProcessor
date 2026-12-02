@@ -8,6 +8,13 @@ All notable changes to this fork are documented here. The format follows
 
 ### Fixed
 
+- DNG metadata that is valid but incomplete no longer aborts a conversion. A single `BlackLevel`
+  value or `BlackLevelRepeatDim` block is expanded to the four CFA positions, a missing `WhiteLevel`
+  falls back to `BitsPerSample`, `ColorMatrix2`/`CalibrationIlluminant2` default to the first
+  illuminant, unknown illuminant codes use `ColorMatrix1` without interpolation, `AsShotWhiteXY` is
+  accepted when `AsShotNeutral` is absent, and `DefaultCropOrigin`/`DefaultCropSize` default to the
+  `ActiveArea`. `LinearRaw` and non-CFA photometric interpretations are rejected with an explicit
+  error instead of being decoded as CFA data.
 - JPEG output is written atomically through a temporary file in the output directory and renamed into
   place only after the encoder succeeds. A failed or aborted write deletes the temporary file, throws
   instead of being swallowed, and never leaves a partial JPEG at the final path. The decoded bitmap is
