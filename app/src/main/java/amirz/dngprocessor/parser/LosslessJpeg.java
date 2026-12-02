@@ -279,6 +279,10 @@ final class LosslessJpeg {
 
         int rowLen = width * components;
         int initial = 1 << (precision - pt - 1);
+        // T.81 reconstructs modulo 2^16. For P < 16 a conforming stream never
+        // exceeds P bits, so masking to P bits is a no-op there; it also bounds
+        // encoders that wrap their differences at 2^P instead of 2^16.
+        int sampleMask = (1 << precision) - 1;
         BitReader bits = new BitReader(data, start, end);
 
         int mcusUntilRestart = restartInterval;
@@ -331,7 +335,7 @@ final class LosslessJpeg {
                     }
 
                     int diff = decodeDifference(bits, tables[c]);
-                    out[idx++] = (char) ((pred + diff) & 0xFFFF);
+                    out[idx++] = (char) ((pred + diff) & sampleMask);
                 }
                 firstPixel = false;
 
@@ -375,6 +379,60 @@ final class LosslessJpeg {
             v -= (1 << s) - 1;
         }
         return v;
+    }
+
+    /**
+     * Copies a flat decoded sample stream into a 16-bit little-endian image
+     * buffer at the given block position.
+     *
+     * <p>DNG does not require the JPEG's own width/component split to match the
+     * tile layout. A 256x256 one-sample-per-pixel tile can be coded as 128x256
+     * with two interleaved components; the decoded samples still fill the tile
+     * row by row. The stream is therefore wrapped at the tile row width, as
+     * dcraw's lossless_dng_load_raw() does.</p>
+     *
+     * @return the number of samples written (padding beyond the visible area is
+     *         skipped)
+     * @throws ParseException if the stream cannot fill the block or is larger
+     *                        than the block
+     */
+    static int copyBlockSamples(char[] samples, byte[] out, int imageWidth, int blockX, int blockY,
+                                int blockWidth, int blockHeight, int visibleWidth,
+                                int visibleHeight, int samplesPerPixel) {
+        if (samplesPerPixel != 1) {
+            throw new ParseException("Multicomponent DNG blocks are not supported");
+        }
+        int tileRowSamples = blockWidth * samplesPerPixel;
+        long blockSamples = (long) tileRowSamples * blockHeight;
+        if (samples.length > blockSamples) {
+            throw new ParseException("Block decodes to " + samples.length
+                    + " samples, more than " + blockSamples);
+        }
+        long neededSamples = (long) (visibleHeight - 1) * tileRowSamples
+                + visibleWidth * samplesPerPixel;
+        if (samples.length < neededSamples) {
+            throw new ParseException("Block decodes to " + samples.length
+                    + " samples, needs " + neededSamples + " to cover the image");
+        }
+
+        int copied = 0;
+        for (int y = 0; y < visibleHeight; y++) {
+            long source = (long) y * tileRowSamples;
+            if (source >= samples.length) {
+                break;
+            }
+            int count = (int) Math.min((long) visibleWidth * samplesPerPixel,
+                    samples.length - source);
+            int dest = ((blockY + y) * imageWidth + blockX) * samplesPerPixel * 2;
+            for (int k = 0; k < count; k++) {
+                char value = samples[(int) source + k];
+                out[dest] = (byte) value;
+                out[dest + 1] = (byte) (value >> 8);
+                dest += 2;
+            }
+            copied += count;
+        }
+        return copied;
     }
 
     /**

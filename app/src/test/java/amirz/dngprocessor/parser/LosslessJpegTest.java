@@ -3,6 +3,8 @@ package amirz.dngprocessor.parser;
 import org.junit.Test;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -43,6 +45,94 @@ public class LosslessJpegTest {
                 code++;
             }
             code <<= 1;
+        }
+    }
+
+    @Test
+    public void decodesPixel4aRealTile() throws IOException {
+        byte[] jpeg = readResource("/ljpeg/pixel4a-tile.bin");
+        LosslessJpeg.Image image = LosslessJpeg.decode(jpeg, 0, jpeg.length);
+
+        // 256x256 CFA tile, encoded as 128x256 with two interleaved components.
+        assertEquals(128, image.width);
+        assertEquals(256, image.height);
+        assertEquals(2, image.components);
+        assertEquals(16, image.precision);
+        assertEquals(65536, image.samples.length);
+
+        long sum = 0;
+        int min = Integer.MAX_VALUE;
+        int max = Integer.MIN_VALUE;
+        for (char sample : image.samples) {
+            int value = sample;
+            sum += value;
+            if (value < min) {
+                min = value;
+            }
+            if (value > max) {
+                max = value;
+            }
+        }
+        assertEquals(1052, min);
+        assertEquals(16368, max);
+        assertEquals(3019.387, (double) sum / image.samples.length, 0.01);
+    }
+
+    @Test
+    public void mapsPixel4aTileIntoImageBuffer() throws IOException {
+        byte[] jpeg = readResource("/ljpeg/pixel4a-tile.bin");
+        LosslessJpeg.Image image = LosslessJpeg.decode(jpeg, 0, jpeg.length);
+
+        int width = 256;
+        int height = 256;
+        byte[] out = new byte[width * height * 2];
+        int copied = LosslessJpeg.copyBlockSamples(image.samples, out, width, 0, 0,
+                256, 256, 256, 256, 1);
+        assertEquals(65536, copied);
+
+        long sum = 0;
+        int min = Integer.MAX_VALUE;
+        int max = Integer.MIN_VALUE;
+        for (int i = 0; i < out.length; i += 2) {
+            int value = (out[i] & 0xFF) | ((out[i + 1] & 0xFF) << 8);
+            sum += value;
+            if (value < min) {
+                min = value;
+            }
+            if (value > max) {
+                max = value;
+            }
+        }
+        assertEquals(1052, min);
+        assertEquals(16368, max);
+        assertEquals(3019.387, (double) sum / (width * height), 0.01);
+    }
+
+    @Test
+    public void reconstructs12BitValuesAcrossTheFullRange() {
+        int width = 7;
+        int[][] pixels = {
+                { 0, 4095, 0, 4095, 1, 4094, 0 },
+                { 4095, 0, 4095, 0, 4094, 1, 4095 }
+        };
+        for (int predictor = 1; predictor <= 7; predictor++) {
+            byte[] jpeg = encode(width, pixels.length, 12, predictor, 0, 0, pixels);
+            LosslessJpeg.Image image = LosslessJpeg.decode(jpeg, 0, jpeg.length);
+            assertPixels(pixels, 0, image);
+        }
+    }
+
+    @Test
+    public void decodes12BitDifferencesWrappedAtTwelveBits() {
+        int width = 29;
+        int height = 13;
+        int[][] pixels = randomImage(width, height, 12, 9101);
+        for (int predictor = 1; predictor <= 7; predictor++) {
+            // Some non-conforming encoders wrap differences at 2^P instead of
+            // 2^16. The decoded samples must still be in range and exact.
+            byte[] jpeg = encode(width, height, 12, predictor, 0, 0, pixels, true);
+            LosslessJpeg.Image image = LosslessJpeg.decode(jpeg, 0, jpeg.length);
+            assertPixels(pixels, 0, image);
         }
     }
 
@@ -233,6 +323,21 @@ public class LosslessJpegTest {
         return pixels;
     }
 
+    private static byte[] readResource(String name) throws IOException {
+        try (InputStream in = LosslessJpegTest.class.getResourceAsStream(name)) {
+            if (in == null) {
+                throw new IOException("Missing test resource " + name);
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) > 0) {
+                out.write(buffer, 0, read);
+            }
+            return out.toByteArray();
+        }
+    }
+
     private static void writeSymbol(BitWriter writer, int symbol) {
         int packed = CODES[symbol];
         writer.bits(packed & 0xFFFF, packed >>> 16);
@@ -279,6 +384,11 @@ public class LosslessJpegTest {
      */
     private static byte[] encode(int width, int height, int precision, int predictor, int pt,
                                  int restartInterval, int[][] pixels) {
+        return encode(width, height, precision, predictor, pt, restartInterval, pixels, false);
+    }
+
+    private static byte[] encode(int width, int height, int precision, int predictor, int pt,
+                                 int restartInterval, int[][] pixels, boolean wrapAtPrecision) {
         BitWriter out = new BitWriter();
         out.raw(0xFF);
         out.raw(0xD8);
@@ -354,9 +464,20 @@ public class LosslessJpegTest {
                             coded[y - 1][x - 1]);
                 }
 
-                int difference = (value - prediction) & 0xFFFF;
-                if (difference > 0x7FFF) {
-                    difference -= 0x10000;
+                int difference;
+                if (wrapAtPrecision && precision < 16) {
+                    difference = value - prediction;
+                    int modulus = 1 << precision;
+                    if (difference >= modulus / 2) {
+                        difference -= modulus;
+                    } else if (difference < -modulus / 2) {
+                        difference += modulus;
+                    }
+                } else {
+                    difference = (value - prediction) & 0xFFFF;
+                    if (difference > 0x7FFF) {
+                        difference -= 0x10000;
+                    }
                 }
                 writeDifference(out, difference);
                 firstPixel = false;

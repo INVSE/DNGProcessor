@@ -50,7 +50,9 @@ public class DngParser {
      * Decodes tiled or strip-based lossless JPEG (Compression = 7) into the
      * little-endian 16-bit buffer the pipeline expects. Strips are treated as
      * full-width blocks, tiles as a regular grid of TileWidth x TileLength
-     * blocks; both share the same block-copy path.
+     * blocks; both share the same block-copy path. The decoded JPEG samples are
+     * a flat stream and are wrapped at the block row width, not at the JPEG's
+     * own width (a CFA tile may be coded with several interleaved components).
      */
     private static byte[] readLosslessJpeg(ByteBuffer wrap, SparseArray<TIFFTag> tags,
                                            int width, int height) {
@@ -135,10 +137,6 @@ public class DngParser {
             LosslessJpeg.Image image = LosslessJpeg.decode(src, start, stop, scratch);
             scratch = image.samples;
 
-            if (image.components != samplesPerPixel) {
-                throw new ParseException("Block " + i + " has " + image.components
-                        + " components, expected " + samplesPerPixel);
-            }
             if (precision == 0) {
                 precision = image.precision;
                 if (tagPrecision != 0 && tagPrecision != precision) {
@@ -154,27 +152,9 @@ public class DngParser {
             int by = (i / blocksAcross) * blockHeight;
             int needWidth = Math.min(blockWidth, width - bx);
             int needHeight = Math.min(blockHeight, height - by);
-            if (image.width < needWidth || image.height < needHeight) {
-                throw new ParseException("Block " + i + " is " + image.width + "x" + image.height
-                        + ", needs to cover " + needWidth + "x" + needHeight);
-            }
-            if (image.width > blockWidth || image.height > blockHeight) {
-                throw new ParseException("Block " + i + " is " + image.width + "x" + image.height
-                        + ", larger than " + blockWidth + "x" + blockHeight);
-            }
 
-            int copyWidth = Math.min(image.width, width - bx);
-            int copyHeight = Math.min(image.height, height - by);
-            for (int y = 0; y < copyHeight; y++) {
-                int source = y * image.width;
-                int dest = ((by + y) * width + bx) * 2;
-                for (int x = 0; x < copyWidth; x++) {
-                    char value = image.samples[source + x];
-                    out[dest] = (byte) value;
-                    out[dest + 1] = (byte) (value >> 8);
-                    dest += 2;
-                }
-            }
+            LosslessJpeg.copyBlockSamples(image.samples, out, width, bx, by,
+                    blockWidth, blockHeight, needWidth, needHeight, samplesPerPixel);
         }
 
         return out;

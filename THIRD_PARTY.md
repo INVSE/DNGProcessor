@@ -23,6 +23,13 @@ of 64K-entry lookahead tables), counts restart intervals per MCU so markers may 
 validates precision/components/block geometry, and reports malformed streams through `ParseException`.
 The adapted file remains under LGPL-3.0 as part of this project.
 
+## Test image data
+
+`app/src/test/resources/ljpeg/pixel4a-tile.bin` is a 256x256 lossless JPEG tile extracted from a
+Google Pixel 4a DNG sample published on raw.pixls.us (sample id 4176). It is used only as a decoder
+regression vector. SHA-256:
+`7f3563ea9049271b93e4dad80681110231dc7ff92b65f9b2ad5a5b681c647f5a`.
+
 ## Shader material
 
 Portions of the tone-mapping code and curve constants are derived from AOSP/CTS sources and Adobe Camera
