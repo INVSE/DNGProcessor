@@ -14,6 +14,15 @@ it is not a legal opinion.
 
 - `gradle/wrapper/gradle-wrapper.jar` and the Gradle wrapper scripts — Apache License 2.0.
 
+## Lossless JPEG decoder
+
+`app/src/main/java/amirz/dngprocessor/parser/LosslessJpeg.java` is based on the lossless JPEG
+decoder in [stevenswall/AutoDigNeGrader](https://github.com/stevenswall/AutoDigNeGrader) at commit
+`0283922` (LGPL-3.0). The fork rewrote the Huffman decoding (canonical min/max-code tables instead
+of 64K-entry lookahead tables), counts restart intervals per MCU so markers may fall inside a row,
+validates precision/components/block geometry, and reports malformed streams through `ParseException`.
+The adapted file remains under LGPL-3.0 as part of this project.
+
 ## Shader material
 
 Portions of the tone-mapping code and curve constants are derived from AOSP/CTS sources and Adobe Camera

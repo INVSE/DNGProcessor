@@ -46,6 +46,140 @@ public class DngParser {
         return tags.get(id, TIFFTag.exceptionWrapper(id));
     }
 
+    /**
+     * Decodes tiled or strip-based lossless JPEG (Compression = 7) into the
+     * little-endian 16-bit buffer the pipeline expects. Strips are treated as
+     * full-width blocks, tiles as a regular grid of TileWidth x TileLength
+     * blocks; both share the same block-copy path.
+     */
+    private static byte[] readLosslessJpeg(ByteBuffer wrap, SparseArray<TIFFTag> tags,
+                                           int width, int height) {
+        TIFFTag sppTag = tags.get(TIFF.TAG_SamplesPerPixel);
+        int samplesPerPixel = sppTag != null ? sppTag.getInt() : 1;
+        if (samplesPerPixel != 1) {
+            throw new ParseException("Lossless JPEG DNG with " + samplesPerPixel
+                    + " samples per pixel is not supported");
+        }
+
+        int[] offsets;
+        int[] byteCounts;
+        int blockWidth;
+        int blockHeight;
+
+        TIFFTag tileOffsets = tags.get(TIFF.TAG_TileOffsets);
+        TIFFTag tileByteCounts = tags.get(TIFF.TAG_TileByteCounts);
+        if (tileOffsets != null && tileByteCounts != null) {
+            offsets = tileOffsets.getIntArray();
+            byteCounts = tileByteCounts.getIntArray();
+            TIFFTag tileWidth = tags.get(TIFF.TAG_TileWidth);
+            TIFFTag tileLength = tags.get(TIFF.TAG_TileLength);
+            if (tileWidth == null || tileLength == null) {
+                throw new ParseException("Tiled DNG is missing TileWidth or TileLength");
+            }
+            blockWidth = tileWidth.getInt();
+            blockHeight = tileLength.getInt();
+        } else {
+            TIFFTag stripOffsets = tags.get(TIFF.TAG_StripOffsets);
+            TIFFTag stripByteCounts = tags.get(TIFF.TAG_StripByteCounts);
+            if (stripOffsets == null || stripByteCounts == null) {
+                throw new ParseException("Lossless JPEG DNG has neither tile nor strip data");
+            }
+            offsets = stripOffsets.getIntArray();
+            byteCounts = stripByteCounts.getIntArray();
+            blockWidth = width;
+            TIFFTag rowsPerStrip = tags.get(TIFF.TAG_RowsPerStrip);
+            int rows = rowsPerStrip != null ? rowsPerStrip.getInt() : 0;
+            blockHeight = (rows > 0 && rows < height) ? rows : height;
+        }
+
+        if (blockWidth <= 0 || blockHeight <= 0) {
+            throw new ParseException("Invalid DNG block size " + blockWidth + "x" + blockHeight);
+        }
+        if (offsets.length != byteCounts.length) {
+            throw new ParseException("Image data offsets and byte counts differ in length");
+        }
+
+        int blocksAcross = (width + blockWidth - 1) / blockWidth;
+        int blocksDown = (height + blockHeight - 1) / blockHeight;
+        long expectedBlocks = (long) blocksAcross * blocksDown;
+        if (expectedBlocks != offsets.length) {
+            throw new ParseException("Block grid " + blocksAcross + "x" + blocksDown
+                    + " does not match " + offsets.length + " blocks of image data");
+        }
+
+        long outputBytes = (long) width * height * samplesPerPixel * 2;
+        if (outputBytes > Integer.MAX_VALUE - 8) {
+            throw new ParseException("Image is too large to decode: " + width + "x" + height);
+        }
+        byte[] out = new byte[(int) outputBytes];
+
+        byte[] src = wrap.array();
+        int base = wrap.arrayOffset();
+        int limit = base + wrap.limit();
+
+        TIFFTag bitsPerSample = tags.get(TIFF.TAG_BitsPerSample);
+        int tagPrecision = bitsPerSample != null ? bitsPerSample.getInt() : 0;
+        int precision = 0;
+        char[] scratch = null;
+
+        for (int i = 0; i < offsets.length; i++) {
+            int offset = offsets[i];
+            int byteCount = byteCounts[i];
+            int start = base + offset;
+            int stop = start + byteCount;
+            if (offset < 0 || byteCount <= 0 || start < base || stop > limit) {
+                throw new ParseException("Lossless JPEG block " + i
+                        + " lies outside the image data");
+            }
+
+            LosslessJpeg.Image image = LosslessJpeg.decode(src, start, stop, scratch);
+            scratch = image.samples;
+
+            if (image.components != samplesPerPixel) {
+                throw new ParseException("Block " + i + " has " + image.components
+                        + " components, expected " + samplesPerPixel);
+            }
+            if (precision == 0) {
+                precision = image.precision;
+                if (tagPrecision != 0 && tagPrecision != precision) {
+                    throw new ParseException("BitsPerSample is " + tagPrecision
+                            + " but lossless JPEG uses " + precision + " bits");
+                }
+            } else if (image.precision != precision) {
+                throw new ParseException("Block " + i + " uses " + image.precision
+                        + " bit precision, previous blocks use " + precision);
+            }
+
+            int bx = (i % blocksAcross) * blockWidth;
+            int by = (i / blocksAcross) * blockHeight;
+            int needWidth = Math.min(blockWidth, width - bx);
+            int needHeight = Math.min(blockHeight, height - by);
+            if (image.width < needWidth || image.height < needHeight) {
+                throw new ParseException("Block " + i + " is " + image.width + "x" + image.height
+                        + ", needs to cover " + needWidth + "x" + needHeight);
+            }
+            if (image.width > blockWidth || image.height > blockHeight) {
+                throw new ParseException("Block " + i + " is " + image.width + "x" + image.height
+                        + ", larger than " + blockWidth + "x" + blockHeight);
+            }
+
+            int copyWidth = Math.min(image.width, width - bx);
+            int copyHeight = Math.min(image.height, height - by);
+            for (int y = 0; y < copyHeight; y++) {
+                int source = y * image.width;
+                int dest = ((by + y) * width + bx) * 2;
+                for (int x = 0; x < copyWidth; x++) {
+                    char value = image.samples[source + x];
+                    out[dest] = (byte) value;
+                    out[dest + 1] = (byte) (value >> 8);
+                    dest += 2;
+                }
+            }
+        }
+
+        return out;
+    }
+
     public void run() {
         NotifHandler.progress(mContext, 1, 0);
 
@@ -70,11 +204,21 @@ public class DngParser {
 
         SparseArray<TIFFTag> tags = TagParser.parse(wrap);
 
-        TIFFTag subIFD = getTag(tags, TIFF.TAG_SubIFDs);
-        TIFFTag type = getTag(tags, TIFF.TAG_NewSubfileType);
+        TIFFTag subIFD = tags.get(TIFF.TAG_SubIFDs);
+        TIFFTag type = tags.get(TIFF.TAG_NewSubfileType);
         if (subIFD != null && type != null && type.getInt() == 1) {
             wrap.position(subIFD.getInt());
             SparseArray<TIFFTag> subTags = TagParser.parse(wrap);
+            // IFD0 describes a reduced-resolution preview here; drop its image
+            // layout so a preview tile/strip layout cannot override the raw
+            // image layout stored in the SubIFD.
+            for (int id : new int[] { TIFF.TAG_StripOffsets, TIFF.TAG_StripByteCounts,
+                    TIFF.TAG_RowsPerStrip, TIFF.TAG_TileOffsets, TIFF.TAG_TileByteCounts,
+                    TIFF.TAG_TileWidth, TIFF.TAG_TileLength, TIFF.TAG_Compression,
+                    TIFF.TAG_BitsPerSample, TIFF.TAG_SamplesPerPixel,
+                    TIFF.TAG_PhotometricInterpretation }) {
+                tags.remove(id);
+            }
             for (int i = 0; i < subTags.size(); i++) {
                 tags.put(subTags.keyAt(i), subTags.valueAt(i));
             }
@@ -90,21 +234,33 @@ public class DngParser {
         sensor.inputHeight = getTag(tags, TIFF.TAG_ImageLength).getInt();
         sensor.inputWidth = getTag(tags, TIFF.TAG_ImageWidth).getInt();
 
-        int[] stripOffsets = getTag(tags, TIFF.TAG_StripOffsets).getIntArray();
-        int[] stripByteCounts = getTag(tags, TIFF.TAG_StripByteCounts).getIntArray();
+        TIFFTag compressionTag = tags.get(TIFF.TAG_Compression);
+        int compression = compressionTag != null ? compressionTag.getInt() : 1;
 
-        if (stripOffsets.length != stripByteCounts.length) {
-            throw new RuntimeException("StripOffsets was not equal to StripByteCounts");
-        }
+        byte[] rawImageInput;
+        if (compression == 1) {
+            // Uncompressed strips: unchanged from the original parser.
+            int[] stripOffsets = getTag(tags, TIFF.TAG_StripOffsets).getIntArray();
+            int[] stripByteCounts = getTag(tags, TIFF.TAG_StripByteCounts).getIntArray();
 
-        sensor.inputStride = stripByteCounts[0];
+            if (stripOffsets.length != stripByteCounts.length) {
+                throw new RuntimeException("StripOffsets was not equal to StripByteCounts");
+            }
 
-        byte[] rawImageInput = new byte[sensor.inputWidth * sensor.inputHeight * 2];
-        int rawImageOffset = 0;
-        for (int i = 0; i < stripOffsets.length; i++) {
-            ((ByteBuffer) wrap.position(stripOffsets[i]))
-                    .get(rawImageInput, rawImageOffset, stripByteCounts[i]);
-            rawImageOffset += stripByteCounts[i];
+            sensor.inputStride = stripByteCounts[0];
+
+            rawImageInput = new byte[sensor.inputWidth * sensor.inputHeight * 2];
+            int rawImageOffset = 0;
+            for (int i = 0; i < stripOffsets.length; i++) {
+                ((ByteBuffer) wrap.position(stripOffsets[i]))
+                        .get(rawImageInput, rawImageOffset, stripByteCounts[i]);
+                rawImageOffset += stripByteCounts[i];
+            }
+        } else if (compression == 7) {
+            rawImageInput = readLosslessJpeg(wrap, tags, sensor.inputWidth, sensor.inputHeight);
+            sensor.inputStride = sensor.inputWidth * 2;
+        } else {
+            throw new ParseException("Unsupported DNG compression " + compression);
         }
 
         sensor.cfaVal = getTag(tags, TIFF.TAG_CFAPattern).getByteArray();
@@ -290,9 +446,4 @@ public class DngParser {
         }
     }
 
-    private class ParseException extends RuntimeException {
-        private ParseException(String s) {
-            super(s);
-        }
-    }
 }

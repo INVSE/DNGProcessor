@@ -8,6 +8,10 @@ All notable changes to this fork are documented here. The format follows
 
 ### Added
 
+- Lossless JPEG decoding for single-component DNG `Compression = 7` data, for both strip- and
+  tile-based images. Supports 8/12/16-bit samples, all seven T.81 predictors, byte stuffing, point
+  transforms, and restart intervals (including markers inside a row). Malformed or unsupported
+  compressed data now fails with an explicit parse error instead of producing a corrupt image.
 - Russian localization (`values-ru`) for the settings screen, notification, and transient error
   messages. User-visible text that was hardcoded in `NotifHandler` and `DngParseService` now comes from
   string resources with positional format arguments.
