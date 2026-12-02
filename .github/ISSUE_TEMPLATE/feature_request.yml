@@ -1,0 +1,35 @@
+name: Feature request
+description: Suggest a new feature or improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem first, then the proposed solution. Small, focused requests are easier to evaluate.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      placeholder: What is missing or inconvenient today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: Device / Android version
+      placeholder: Optional, but useful for device-specific features
+    validations:
+      required: false
