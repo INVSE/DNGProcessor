@@ -135,8 +135,9 @@ contributors can judge whether a fix belongs here.
 - **Metadata assumptions.** A single-value `BlackLevel` is not expanded to a 2×2 pattern, `AsShotWhiteXY`
   is unsupported, and some calibration illuminants fall outside the whitelist. Such files can fail to
   load despite being valid DNGs.
-- **Output errors can be silent.** The JPEG encoder's return value and write exceptions are not
-  propagated, so a failed write may still look like a success in the notification.
+- **Output errors are reported, not silent.** JPEG encoding goes to a temporary file next to the target
+  and is renamed into place only after a successful encode. A failed write deletes the temporary file and
+  surfaces through the existing error toast, so a partial JPEG cannot remain at the output path.
 - **Retry behaviour.** The background scanner marks a file as seen before conversion. If a conversion
   fails, that file is not retried automatically; use **Select manually** to process it again.
 - **Memory.** The pipeline holds several full-resolution FP16 textures and uses `largeHeap`. Very large

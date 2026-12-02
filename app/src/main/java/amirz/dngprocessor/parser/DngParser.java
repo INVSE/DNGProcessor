@@ -10,10 +10,11 @@ import android.util.Rational;
 import android.util.SparseArray;
 
 import java.io.File;
-import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 
 import amirz.dngprocessor.pipeline.StagePipeline;
+import amirz.dngprocessor.util.AtomicFile;
 import amirz.dngprocessor.util.NotifHandler;
 import amirz.dngprocessor.util.Path;
 import amirz.dngprocessor.Preferences;
@@ -227,12 +228,15 @@ public class DngParser {
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_SAVE);
         String savePath = Path.processedPath(pref.savePath.get(), mFile);
-        try (FileOutputStream out = new FileOutputStream(savePath)) {
-            argbOutput.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out);
-        } catch (Exception e) {
-            e.printStackTrace();
+        try {
+            AtomicFile.write(new File(savePath), out ->
+                    argbOutput.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out));
+        } catch (IOException e) {
+            Log.e(TAG, "Failed to write " + savePath, e);
+            throw new ParseException("Could not write JPEG to " + savePath + ": " + e.getMessage());
+        } finally {
+            argbOutput.recycle();
         }
-        argbOutput.recycle();
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_META);
         try {

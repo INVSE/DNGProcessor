@@ -6,6 +6,13 @@ All notable changes to this fork are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- JPEG output is written atomically through a temporary file in the output directory and renamed into
+  place only after the encoder succeeds. A failed or aborted write deletes the temporary file, throws
+  instead of being swallowed, and never leaves a partial JPEG at the final path. The decoded bitmap is
+  recycled on all paths.
+
 ### Added
 
 - Russian localization (`values-ru`) for the settings screen, notification, and transient error
@@ -17,6 +24,8 @@ All notable changes to this fork are documented here. The format follows
 
 ### Changed
 
+- Added `util/AtomicFile` with JVM unit tests for successful writes, missing directories, writer failure,
+  and rename collisions.
 - Refreshed `README.md` after a review of upstream issues, forks, and F-Droid: corrected the API level
   wording (requires API 24, targets API 28), documented the maintenance-fork status, listed the settings
   that exist, and expanded known limitations (parser coverage, silent write errors, retry behaviour,

@@ -1,0 +1,77 @@
+package amirz.dngprocessor.util;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.SyncFailedException;
+
+/**
+ * Writes a file through a temporary sibling and renames it into place, so a failed or aborted write
+ * never leaves a partial file at the final path.
+ *
+ * <p>The temporary file is created in the target's own directory, which keeps the rename on the same
+ * filesystem. {@link File#renameTo(File)} is atomic on POSIX filesystems as long as the target does
+ * not exist; when it refuses to replace an existing target, the helper deletes the target and retries
+ * the rename (that fallback is not atomic, but it is the best a plain {@code java.io} API offers).
+ *
+ * <p>The class is plain Java and does not depend on Android, so it can be tested on a JVM.
+ */
+public final class AtomicFile {
+    private static final String TEMP_SUFFIX = ".tmp-";
+
+    /**
+     * Writes the contents of the file. Returning {@code false} means the encoder failed to produce
+     * output (for example {@code Bitmap.compress()}); the write is then treated as failed.
+     */
+    public interface ContentWriter {
+        boolean writeTo(OutputStream out) throws IOException;
+    }
+
+    private AtomicFile() {
+    }
+
+    public static void write(File target, ContentWriter writer) throws IOException {
+        File file = target.getAbsoluteFile();
+        File dir = file.getParentFile();
+        if (dir == null || !dir.isDirectory()) {
+            throw new IOException("Directory does not exist: " + dir);
+        }
+
+        File temp = File.createTempFile(file.getName() + TEMP_SUFFIX, null, dir);
+        boolean moved = false;
+        try {
+            FileOutputStream out = new FileOutputStream(temp);
+            try {
+                if (!writer.writeTo(out)) {
+                    throw new IOException("No data was written for " + file);
+                }
+                out.flush();
+                try {
+                    out.getFD().sync();
+                } catch (SyncFailedException ignored) {
+                    // Durability is not required for the rename to be atomic; some external-storage
+                    // mounts do not support fsync. The close() below still reports real write errors.
+                }
+            } finally {
+                out.close();
+            }
+
+            if (!temp.renameTo(file)) {
+                // Some filesystems refuse to rename over an existing file.
+                if (file.exists() && !file.delete()) {
+                    throw new IOException("Cannot replace " + file);
+                }
+                if (!temp.renameTo(file)) {
+                    throw new IOException("Cannot rename " + temp + " to " + file);
+                }
+            }
+            moved = true;
+        } finally {
+            if (!moved) {
+                //noinspection ResultOfMethodCallIgnored
+                temp.delete();
+            }
+        }
+    }
+}
