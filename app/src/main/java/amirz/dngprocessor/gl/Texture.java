@@ -29,8 +29,18 @@ public class Texture implements AutoCloseable {
     private final int mChannels;
     private final Format mFormat;
     private final int mTexId;
+    /**
+     * Framebuffer attaching {@link #mTexId} as color attachment 0. Created lazily by
+     * {@link #setFrameBuffer()}, so that drawing into a texture does not allocate a new
+     * framebuffer on every draw call.
+     */
+    private int mFrameBufferId = -1;
+    /** Reused staging buffer for {@link #setPixels(byte[])} uploads. */
     private ByteBuffer mBuffer;
     private Runnable mCloseOverride;
+
+    /** Upper bound for one glTexSubImage2D upload from {@link #setPixels(byte[])}. */
+    private static final int UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024;
 
     public Texture(Config config) {
         this(config.w, config.h, config.channels, config.format, config.pixels, config.texFilter,
@@ -75,15 +85,54 @@ public class Texture implements AutoCloseable {
     }
 
     public void setPixels(byte[] bytes) {
-        if (mBuffer == null) {
-            mBuffer = ByteBuffer.allocateDirect(bytes.length);
+        // The constructor allocates immutable storage with glTexImage2D, so this only
+        // updates it. Upload in row batches so that a large image never needs a second
+        // full-size direct buffer (which could OOM next to the caller's byte[]).
+        final int rowStride = mWidth * bytesPerPixel();
+        if (rowStride <= 0) {
+            return;
         }
-        mBuffer.put(bytes);
-        mBuffer.flip();
-        setPixels(mBuffer);
+        // Ignore trailing bytes; a short array can only provide whole rows.
+        final int rows = Math.min(mHeight, bytes.length / rowStride);
+        if (rows <= 0) {
+            return;
+        }
+
+        final int rowsPerChunk = Math.max(1, UPLOAD_CHUNK_BYTES / rowStride);
+        final int chunkBytes = Math.min(rows, rowsPerChunk) * rowStride;
+        if (mBuffer == null || mBuffer.capacity() < chunkBytes) {
+            mBuffer = ByteBuffer.allocateDirect(chunkBytes);
+        }
+
+        // Use a high ID to update buffer.
+        glActiveTexture(GL_TEXTURE16);
+        glBindTexture(GL_TEXTURE_2D, mTexId);
+
+        // Rows in a byte[] are tightly packed; make the chunk boundaries match.
+        int[] prevAlignment = new int[1];
+        glGetIntegerv(GL_UNPACK_ALIGNMENT, prevAlignment, 0);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        try {
+            for (int y = 0; y < rows; y += rowsPerChunk) {
+                int chunkRows = Math.min(rowsPerChunk, rows - y);
+                int offset = y * rowStride;
+                int count = chunkRows * rowStride;
+
+                mBuffer.clear();
+                mBuffer.put(bytes, offset, count);
+                mBuffer.flip();
+
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y, mWidth, chunkRows, format(), type(),
+                        mBuffer);
+            }
+        } finally {
+            glPixelStorei(GL_UNPACK_ALIGNMENT, prevAlignment[0]);
+        }
     }
 
     public void setPixels(Buffer buffer) {
+        // Uploads the whole texture at once; storage was allocated by glTexImage2D in the
+        // constructor, and the caller owns the buffer, so there is nothing to stage here.
         // Use a high ID to update buffer.
         glActiveTexture(GL_TEXTURE16);
         glBindTexture(GL_TEXTURE_2D, mTexId);
@@ -114,11 +163,17 @@ public class Texture implements AutoCloseable {
     */
 
     public void setFrameBuffer() {
-        // Configure frame buffer
-        int[] frameBuffer = new int[1];
-        glGenFramebuffers(1, frameBuffer, 0);
-        glBindFramebuffer(GL_FRAMEBUFFER, frameBuffer[0]);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mTexId, 0);
+        // Create the framebuffer once and reuse it for every draw into this texture.
+        // The attachment never changes, so it only has to be set up on creation.
+        if (mFrameBufferId == -1) {
+            int[] frameBuffer = new int[1];
+            glGenFramebuffers(1, frameBuffer, 0);
+            mFrameBufferId = frameBuffer[0];
+            glBindFramebuffer(GL_FRAMEBUFFER, mFrameBufferId);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, mTexId, 0);
+        } else {
+            glBindFramebuffer(GL_FRAMEBUFFER, mFrameBufferId);
+        }
 
         glViewport(0, 0, mWidth, mHeight);
     }
@@ -150,10 +205,31 @@ public class Texture implements AutoCloseable {
     @Override
     public void close() {
         if (mCloseOverride != null) {
+            // Pooled texture: it stays alive with its texture id and framebuffer intact and
+            // may be handed out again by TexturePool. Deleting the framebuffer here would
+            // leak a new one on the next setFrameBuffer() and leave a stale binding.
             mCloseOverride.run();
             return;
         }
+        // FBO ids belong to the current EGL context. GLCore tears the context down only
+        // after TexturePool.release(), which clears the close override and routes pooled
+        // textures through this branch, so ids are deleted before the context disappears.
+        // Granted (non-pooled) textures are closed by the pipeline before the next
+        // GLCore.setDimens() call; a texture leaked across contexts would reuse a stale id,
+        // which TexturePool.logLeaks() is meant to catch.
+        if (mFrameBufferId != -1) {
+            glDeleteFramebuffers(1, new int[] { mFrameBufferId }, 0);
+            mFrameBufferId = -1;
+        }
         glDeleteTextures(1, new int[] { mTexId }, 0);
+        mBuffer = null;
+    }
+
+    private int bytesPerPixel() {
+        // The client-side type is what glTexImage2D/glTexSubImage2D read, not the internal
+        // format: Float16 textures take GL_FLOAT (4 bytes) per channel even though they are
+        // stored as half floats.
+        return mChannels * (type() == GL_FLOAT ? 4 : 2);
     }
 
     private int internalFormat() {
