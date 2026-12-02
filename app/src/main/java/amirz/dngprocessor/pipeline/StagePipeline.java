@@ -17,6 +17,7 @@ import amirz.dngprocessor.pipeline.convert.EdgeMirror;
 import amirz.dngprocessor.pipeline.convert.GreenDemosaic;
 import amirz.dngprocessor.pipeline.convert.PreProcess;
 import amirz.dngprocessor.pipeline.convert.ToIntermediate;
+import amirz.dngprocessor.pipeline.convert.ChromaFilter;
 import amirz.dngprocessor.pipeline.exposefuse.Laplace;
 import amirz.dngprocessor.pipeline.exposefuse.Merge;
 import amirz.dngprocessor.pipeline.exposefuse.DoubleExpose;
@@ -64,7 +65,8 @@ public class StagePipeline implements AutoCloseable {
         // RAW -> XYZ -> xyY
         addStage(new PreProcess(raw));
         addStage(new GreenDemosaic());
-        addStage(new ToIntermediate(colorspace.sensorToXYZ_D50));
+        addStage(new ToIntermediate());
+        addStage(new ChromaFilter(colorspace.sensorToXYZ_D50));
         addStage(new EdgeMirror());
 
         // Noise Reduce

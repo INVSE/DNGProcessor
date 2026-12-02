@@ -31,6 +31,10 @@ All notable changes to this fork are documented here. The format follows
 
 ### Added
 
+- Hamilton-Adams green interpolation with colour-difference red/blue
+  reconstruction replaces the ratio-bilinear demosaic. An edge-aware 3x3 median
+  on `R-G`/`B-G` suppresses isolated false colour at hard edges without changing
+  flat chroma.
 - Lossless JPEG decoding for CFA DNG `Compression = 7` data, for both strip- and tile-based images.
   Supports 8/12/16-bit samples, all seven T.81 predictors, byte stuffing, point transforms, restart
   intervals (including markers inside a row), and multi-component JPEG interleave (for example the
