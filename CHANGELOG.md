@@ -31,6 +31,9 @@ All notable changes to this fork are documented here. The format follows
 
 ### Added
 
+- Clipped colour channels are reconstructed from the green highlight level and
+  the white-balance ratios, and linear sRGB highlights are compressed by a
+  hue-preserving soft knee instead of being clamped before the tone curve.
 - Hamilton-Adams green interpolation with colour-difference red/blue
   reconstruction replaces the ratio-bilinear demosaic. An edge-aware 3x3 median
   on `R-G`/`B-G` suppresses isolated false colour at hard edges without changing

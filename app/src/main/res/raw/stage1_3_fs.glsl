@@ -98,6 +98,25 @@ vec3 convertSensorToIntermediate(ivec2 xy, vec3 sensor) {
     vec4 gains = texture(gainMap, xyInterp);
     vec3 neutralScaled = min(min(gains.x, gains.y), min(gains.z, gains.w)) * neutralPoint;
 
+    // Reconstruct channels that saturated at the sensor: the sampled green
+    // channel carries the highlight luminance, and the white-balance ratios
+    // keep the result neutral instead of magenta/cyan.
+    float clipThreshold = 0.995;
+    bool rClipped = sensor.r >= neutralScaled.r * clipThreshold;
+    bool gClipped = sensor.g >= neutralScaled.g * clipThreshold;
+    bool bClipped = sensor.b >= neutralScaled.b * clipThreshold;
+    if (rClipped && gClipped && bClipped) {
+        sensor = neutralScaled;
+    } else if (!gClipped) {
+        float reference = sensor.g / max(neutralScaled.g, 1e-5);
+        if (rClipped) {
+            sensor.r = reference * neutralScaled.r;
+        }
+        if (bClipped) {
+            sensor.b = reference * neutralScaled.b;
+        }
+    }
+
     vec3 npf = sensor / neutralScaled;
     sensor = min(sensor, neutralScaled);
 
