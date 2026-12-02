@@ -11,6 +11,9 @@ All notable changes to this fork are documented here. The format follows
 - Russian localization (`values-ru`) for the settings screen, notification, and transient error
   messages. User-visible text that was hardcoded in `NotifHandler` and `DngParseService` now comes from
   string resources with positional format arguments.
+- In-app language picker (System default / English / Russian) under **Other**. The choice is applied
+  through `LocaleHelper` in `attachBaseContext` for `MainActivity` and `DngParseService`; the settings
+  screen and notification text update without an app restart.
 
 ### Changed
 

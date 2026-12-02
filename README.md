@@ -33,7 +33,7 @@ version F-Droid builds; see [Upstream and F-Droid](#upstream-and-f-droid).
 - Settings for output folder, a `_DNGP` filename suffix, deleting successfully processed originals,
   post-processing strength, exposure fusion, local contrast, gain map, forward matrix, and a
   per-hue saturation map.
-- English and Russian interface strings; the language follows the system locale.
+- English and Russian interface strings, with a language picker in Settings → Other → Language.
 - Keeps the RAW file by default. The app has no network permission and no telemetry.
 
 ## How it works
@@ -53,10 +53,13 @@ is built against API 28 (`targetSdkVersion 28`) and uses the legacy external-sto
 ## Localization
 
 User-visible text lives in `app/src/main/res/values/strings.xml`; Russian translations are in
-`app/src/main/res/values-ru/strings.xml`. The app follows the system language, so a Russian-locale
-device shows the translated UI automatically. Preference keys are stored in `strings_prefs.xml` with
-`translatable="false"` because they are persisted SharedPreferences keys, not display text; the same
-applies to enum values, file paths, and the donation URL. Do not localize those resources.
+`app/src/main/res/values-ru/strings.xml`. **Settings → Other → Language** offers System default,
+English, and Russian. The selection is persisted under a non-translatable key and applied by
+`LocaleHelper.wrap()` from `attachBaseContext` in `MainActivity` and `DngParseService`, so both the
+settings screen and the foreground notification switch immediately without restarting the app.
+Preference keys are stored in `strings_prefs.xml` with `translatable="false"` because they are
+persisted SharedPreferences keys, not display text; the same applies to enum values, file paths, and
+the donation URL. Do not localize those resources.
 
 ## Processing pipeline
 

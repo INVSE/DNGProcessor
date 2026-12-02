@@ -3,6 +3,7 @@ package amirz.dngprocessor;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -10,6 +11,7 @@ import android.preference.Preference;
 
 import amirz.dngprocessor.scheduler.DngParseService;
 import amirz.dngprocessor.scheduler.DngScanJob;
+import amirz.dngprocessor.util.LocaleHelper;
 import amirz.dngprocessor.util.NotifHandler;
 import amirz.dngprocessor.util.Path;
 
@@ -20,6 +22,11 @@ public class MainActivity extends Activity {
 
     private static final int REQUEST_PERMISSIONS = 1;
     private static final int REQUEST_IMAGE = 2;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(LocaleHelper.wrap(base));
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

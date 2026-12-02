@@ -53,6 +53,11 @@
     <string name="pref_donate_desc">Support my work</string>
     <string name="pref_donate_url" translatable="false">https://play.google.com/store/apps/details?id=amirz.donation</string>
 
+    <string name="pref_language_title">Language</string>
+    <string name="language_system">System default</string>
+    <string name="language_english">English</string>
+    <string name="language_russian">Русский</string>
+
     <!-- Notifications and transient messages. -->
     <string name="notification_channel_name">Default</string>
     <string name="notification_processing">Processing %1$s</string>

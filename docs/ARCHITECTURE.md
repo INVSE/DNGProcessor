@@ -122,4 +122,9 @@ Display text is resolved from resources, never from literals in code or persiste
   array but references translatable strings, so the list itself is localized while its values are not.
 - `values-ru/strings.xml` — Russian UI text.
 
-The app has no in-app language override: on API 24–28 the resource system follows the device locale.
+`util/LocaleHelper` stores the selected language (`system`, `en`, `ru`) under a non-translatable
+preference key and wraps the base context with `createConfigurationContext`. `MainActivity` and
+`DngParseService` override `attachBaseContext` and call it, so the settings UI and the foreground
+notification use the same locale. The picker is a `ListPreference` in `preferences.xml`; changing it
+persists the value, refreshes the notification channel name, and recreates the activity. No global
+`Locale.setDefault` override is used, so number and date parsing keep the platform defaults.

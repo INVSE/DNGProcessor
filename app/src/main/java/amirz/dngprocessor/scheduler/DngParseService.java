@@ -16,6 +16,7 @@ import amirz.dngprocessor.util.NotifHandler;
 import amirz.dngprocessor.util.Path;
 import amirz.dngprocessor.Preferences;
 import amirz.dngprocessor.R;
+import amirz.dngprocessor.util.LocaleHelper;
 import amirz.dngprocessor.util.Utilities;
 import amirz.dngprocessor.parser.DngParser;
 
@@ -39,6 +40,11 @@ public class DngParseService extends IntentService {
 
     public DngParseService() {
         super(TAG);
+    }
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(LocaleHelper.wrap(base));
     }
 
     @Override

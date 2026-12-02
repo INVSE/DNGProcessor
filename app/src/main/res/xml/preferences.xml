@@ -164,6 +164,14 @@
 
     <PreferenceCategory android:title="@string/category_other">
 
+        <ListPreference
+            android:key="@string/pref_language"
+            android:title="@string/pref_language_title"
+            android:summary="%s"
+            android:entries="@array/language_names"
+            android:entryValues="@array/language_values"
+            android:defaultValue="system" />
+
         <Preference
             android:title="@string/pref_donate_title"
             android:summary="@string/pref_donate_desc"

@@ -2,10 +2,14 @@ package amirz.dngprocessor;
 
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.preference.PreferenceFragment;
 import android.text.TextUtils;
 
 import amirz.dngprocessor.scheduler.DngParseService;
+import amirz.dngprocessor.util.LocaleHelper;
+import amirz.dngprocessor.util.NotifHandler;
 import amirz.dngprocessor.util.Utilities;
 import amirz.library.settings.GlobalPreferences;
 
@@ -153,6 +157,18 @@ public class Preferences extends GlobalPreferences {
                         });
                         mActivity.recreate();
                         return true;
+                    });
+
+            findPreference(getString(R.string.pref_language))
+                    .setOnPreferenceChangeListener((p, value) -> {
+                        LocaleHelper.setLanguage(mActivity, (String) value);
+                        // Use the application context here: the activity still carries the old locale
+                        // until it is recreated.
+                        NotifHandler.createChannel(
+                                LocaleHelper.wrap(mActivity.getApplicationContext()));
+                        new Handler(Looper.getMainLooper()).post(mActivity::recreate);
+                        // setLanguage() persists the value; returning false avoids a duplicate write.
+                        return false;
                     });
         }
     }

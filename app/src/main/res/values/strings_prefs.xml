@@ -31,4 +31,6 @@
     <string name="pref_ahe" translatable="false">pref_ahe</string>
     <string name="pref_forward_matrix" translatable="false">pref_forward_matrix</string>
     <string name="pref_gain_map" translatable="false">pref_gain_map</string>
+
+    <string name="pref_language" translatable="false">pref_language</string>
 </resources>
