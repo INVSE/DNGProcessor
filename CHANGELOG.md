@@ -14,13 +14,19 @@ All notable changes to this fork are documented here. The format follows
   recycled on all paths.
 - The sensor-linearisation shader clamps its normalised output to `[0,1]` and uses `highp` only when the
   fragment shader reports `GL_FRAGMENT_PRECISION_HIGH`, with a `mediump` fallback.
+- Texture framebuffers are created once per texture and deleted when the texture is destroyed instead of
+  being allocated on every draw. Large `byte[]` texture uploads use a single reused buffer and bounded
+  row batches.
 
 ### Added
 
-- Lossless JPEG decoding for single-component DNG `Compression = 7` data, for both strip- and
-  tile-based images. Supports 8/12/16-bit samples, all seven T.81 predictors, byte stuffing, point
-  transforms, and restart intervals (including markers inside a row). Malformed or unsupported
-  compressed data now fails with an explicit parse error instead of producing a corrupt image.
+- Lossless JPEG decoding for CFA DNG `Compression = 7` data, for both strip- and tile-based images.
+  Supports 8/12/16-bit samples, all seven T.81 predictors, byte stuffing, point transforms, restart
+  intervals (including markers inside a row), and multi-component JPEG interleave (for example the
+  Pixel 4a encodes a 256x256 tile as 128x256 with two components). Malformed or unsupported compressed
+  data now fails with an explicit parse error instead of producing a corrupt image.
+- `util/AtomicFile` with JVM unit tests for successful writes, missing directories, writer failure, and
+  rename collisions.
 - Russian localization (`values-ru`) for the settings screen, notification, and transient error
   messages. User-visible text that was hardcoded in `NotifHandler` and `DngParseService` now comes from
   string resources with positional format arguments.
@@ -30,8 +36,6 @@ All notable changes to this fork are documented here. The format follows
 
 ### Changed
 
-- Added `util/AtomicFile` with JVM unit tests for successful writes, missing directories, writer failure,
-  and rename collisions.
 - Refreshed `README.md` after a review of upstream issues, forks, and F-Droid: corrected the API level
   wording (requires API 24, targets API 28), documented the maintenance-fork status, listed the settings
   that exist, and expanded known limitations (parser coverage, silent write errors, retry behaviour,

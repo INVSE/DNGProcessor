@@ -37,6 +37,8 @@ The original RAW is not modified unless **Delete original** is enabled. The outp
 | `parser/TagParser`, `parser/TIFF`, `parser/TIFFTag` | Minimal TIFF/IFD reader. |
 | `parser/DngParser` | Extracts sensor metadata, device overrides, runs the pipeline, writes JPEG/EXIF. |
 | `parser/OpParser` | Reads `OpcodeList2` gain-map entries. |
+| `parser/LosslessJpeg` | Decodes SOF3 lossless JPEG blocks for `Compression = 7` DNGs. |
+| `util/AtomicFile` | Writes JPEG output through a temporary sibling and renames it into place. |
 | `pipeline/StagePipeline` | Owns the ordered list of GPU stages and the stage-to-stage texture map. |
 | `pipeline/GLBlockProcessing` | Renders the final image block by block and reads it into the output bitmap. |
 | `gl/GLCore`, `gl/GLPrograms`, `gl/Texture`, `gl/TexturePool` | EGL context, shader programs, textures, and pooling. |
@@ -78,10 +80,12 @@ The parser reads the following tags:
 
 Known limitations:
 
-- Uncompressed strips (`Compression` 1) and lossless JPEG (`Compression` 7, SOF3) strips or tiles are
-  supported. Other compression values are rejected. `ActiveArea`, `DefaultScale`,
-  `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted; packed 12-bit samples are not
-  supported.
+- Uncompressed 16-bit strips (`Compression` 1) and lossless JPEG (`Compression` 7, SOF3) strips or
+  tiles are supported. A lossless JPEG block may interleave several components per JPEG pixel; the
+  decoded samples are a flat row-major stream wrapped at the block row width. Other compression values
+  and `SamplesPerPixel` > 1 (LinearRaw) are rejected. `ActiveArea`, `DefaultScale`,
+  `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted; packed 12-bit uncompressed samples are
+  not supported (12-bit lossless JPEG is).
 - A single-value `BlackLevel` is not expanded to a 2×2 pattern.
 - Only little-endian (`II`) TIFF files are accepted.
 - `AsShotWhiteXY` is not supported; `AsShotNeutral` is required.

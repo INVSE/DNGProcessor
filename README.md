@@ -117,22 +117,35 @@ upstream (`amirz.dngprocessor`), so a properly signed release can replace the up
 - RAW detection is case-insensitive, so uppercase `.DNG` files are recognised by the background scanner.
 - Provider-supplied output names are sanitised so they cannot escape the configured output directory;
   empty names fall back to a safe base name.
+- Lossless JPEG (`Compression` 7) DNGs are decoded for strip- and tile-based images. The decoder
+  handles 8/12/16-bit samples, all seven T.81 predictors, byte stuffing, point transforms, and restart
+  markers, including multi-component JPEG interleave used by phones such as the Pixel 4a.
+- JPEG output is written to a temporary file and renamed into place only after the encoder succeeds; a
+  failed write is reported instead of being swallowed.
+- Framebuffers are cached per texture and deleted with it instead of being allocated on every draw; the
+  `byte[]` texture upload path writes rows in bounded batches.
+- The sensor-linearisation shader clamps its output and uses `highp` only when the driver exposes
+  `GL_FRAGMENT_PRECISION_HIGH`.
+- JVM unit tests cover the lossless-JPEG decoder (synthetic streams plus a real Pixel 4a tile) and the
+  atomic output helper.
 - Fork version is `5-fork.1` (`versionCode` 6); the Gradle wrapper is tracked as executable.
 - Added this README, architecture notes, changelog, contributing guide, security policy, third-party
   notices, GitHub Actions build, and issue/PR templates.
 
-The image pipeline itself is unchanged from upstream in this release.
+Pipeline stages are unchanged from upstream; the changes above are parser, output, and GL resource
+handling, plus the precision guard in the first-stage shader.
 
 ## Known limitations
 
 These are properties of the current code, not device-specific bugs. They are documented so users and
 contributors can judge whether a fix belongs here.
 
-- **Parser coverage.** The reader accepts little-endian DNGs with uncompressed strips (`Compression`
-  1) or single-component lossless JPEG data (`Compression` 7) in strips or tiles. Other compression
-  values and multi-component (LinearRaw) data are rejected with a parse error. `ActiveArea`,
+- **Parser coverage.** The reader accepts little-endian CFA DNGs with uncompressed 16-bit strips
+  (`Compression` 1) or lossless JPEG (`Compression` 7) strips or tiles. Lossless JPEG may interleave
+  several components per JPEG pixel; samples are reassembled into the block row. Other compression
+  values and `SamplesPerPixel` > 1 (LinearRaw) are rejected with a parse error. `ActiveArea`,
   `DefaultScale`, `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted, and packed 12-bit
-  samples are not supported.
+  uncompressed samples are not supported (12-bit lossless JPEG is).
 - **Metadata assumptions.** A single-value `BlackLevel` is not expanded to a 2×2 pattern, `AsShotWhiteXY`
   is unsupported, and some calibration illuminants fall outside the whitelist. Such files can fail to
   load despite being valid DNGs.
@@ -142,8 +155,8 @@ contributors can judge whether a fix belongs here.
 - **Retry behaviour.** The background scanner marks a file as seen before conversion. If a conversion
   fails, that file is not retried automatically; use **Select manually** to process it again.
 - **Memory.** The pipeline holds several full-resolution FP16 textures and uses `largeHeap`. Very large
-  images (for example 50 MP) can fail with `OutOfMemoryError` on devices with a 512 MB heap limit. Each
-  texture also allocates a framebuffer per draw and never deletes it, so memory use grows during a run.
+  images (for example 50 MP) can still fail with `OutOfMemoryError` on devices with a 512 MB heap limit.
+  Framebuffers are cached per texture and deleted with it, so they no longer accumulate across draws.
 - **Storage model.** The app uses legacy shared storage and asks for `WRITE_EXTERNAL_STORAGE`. On newer
   Android versions the configured folder must be writable for the app; scoped-storage behaviour is not
   adapted to API 29+.
@@ -152,8 +165,9 @@ contributors can judge whether a fix belongs here.
 - **Exposure.** Output is often darker than the OEM JPEG; upstream reports range from about 0.5 to
   2 EV depending on device (issues #5, #7, #16). This is a characteristic of the tone curve, not a
   per-device defect.
-- **Tests.** There are no automated parser or image-quality tests. Changes to shaders or colour maths
-  need testing on real devices with real DNGs.
+- **Tests.** JVM tests cover the lossless-JPEG decoder and `AtomicFile`; there are no automated
+  image-quality tests. Shader, GL-resource, and colour changes still need testing on real devices with
+  real DNGs.
 
 ## Upstream and F-Droid
 

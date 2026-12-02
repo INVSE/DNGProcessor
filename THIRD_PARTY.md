@@ -26,7 +26,8 @@ The adapted file remains under LGPL-3.0 as part of this project.
 ## Test image data
 
 `app/src/test/resources/ljpeg/pixel4a-tile.bin` is a 256x256 lossless JPEG tile extracted from a
-Google Pixel 4a DNG sample published on raw.pixls.us (sample id 4176). It is used only as a decoder
+Google Pixel 4a DNG sample (`PXL_20201121_100251397.dng`, sample id 4176) published on raw.pixls.us.
+The sample is released under CC0 (public domain dedication). The tile is used only as a decoder
 regression vector. SHA-256:
 `7f3563ea9049271b93e4dad80681110231dc7ff92b65f9b2ad5a5b681c647f5a`.
 
