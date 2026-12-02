@@ -118,7 +118,7 @@ public class AtomicFileTest {
     }
 
     @Test
-    public void renameOntoDirectoryFailsAndCleansTemp() throws Exception {
+    public void targetDirectoryIsNotReplaced() throws Exception {
         File dir = folder.newFolder("collision");
         File target = new File(dir, "image.jpg");
         assertTrue(target.mkdir());
@@ -130,7 +130,7 @@ public class AtomicFileTest {
             AtomicFile.write(target, writer("data"));
             fail("expected IOException");
         } catch (IOException expected) {
-            assertTrue(expected.getMessage().contains("Cannot"));
+            assertTrue(expected.getMessage().contains("Target is a directory"));
         }
 
         assertTrue(target.isDirectory());

@@ -57,13 +57,31 @@ public final class AtomicFile {
                 out.close();
             }
 
+            if (file.isDirectory()) {
+                throw new IOException("Target is a directory: " + file);
+            }
+
             if (!temp.renameTo(file)) {
-                // Some filesystems refuse to rename over an existing file.
-                if (file.exists() && !file.delete()) {
-                    throw new IOException("Cannot replace " + file);
+                // Some filesystems refuse to rename over an existing file. Move the old output
+                // aside instead of deleting it, so a second failure cannot lose both files.
+                File backup = null;
+                if (file.exists()) {
+                    backup = new File(dir, file.getName() + ".bak-" + System.nanoTime());
+                    if (!file.renameTo(backup)) {
+                        throw new IOException("Cannot replace " + file);
+                    }
                 }
                 if (!temp.renameTo(file)) {
+                    if (backup != null && !backup.renameTo(file)) {
+                        // Last resort: keep the previous output under its backup name.
+                        throw new IOException("Cannot replace " + file
+                                + "; previous output kept as " + backup);
+                    }
                     throw new IOException("Cannot rename " + temp + " to " + file);
+                }
+                if (backup != null) {
+                    //noinspection ResultOfMethodCallIgnored
+                    backup.delete();
                 }
             }
             moved = true;
