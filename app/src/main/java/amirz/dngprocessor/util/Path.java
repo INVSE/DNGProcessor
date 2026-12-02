@@ -12,6 +12,7 @@ import android.provider.OpenableColumns;
 import android.util.Log;
 
 import java.io.File;
+import java.util.Locale;
 
 import amirz.dngprocessor.Preferences;
 
@@ -29,7 +30,8 @@ public class Path {
 
     public static boolean isRaw(ContentResolver contentResolver, Uri uri, String file) {
         String mime = contentResolver.getType(uri);
-        return MIME_RAW.equals(mime) || (MIME_JPG.equals(mime) && file.endsWith(Path.EXT_RAW));
+        String lower = file == null ? "" : file.toLowerCase(Locale.ROOT);
+        return MIME_RAW.equals(mime) || (MIME_JPG.equals(mime) && lower.endsWith(EXT_RAW));
     }
 
     public static String processedPath(String dir, String name) {
@@ -38,7 +40,17 @@ public class Path {
         if (!folder.exists() && !folder.mkdir()) {
             throw new RuntimeException("Cannot create " + dir);
         }
-        name = name.replace(EXT_RAW, Preferences.global().suffix.get() ? EXT_JPG_SUFFIX : EXT_JPG);
+        if (name == null || name.isEmpty()) {
+            name = "image";
+        }
+        // Never allow a provider-supplied name to escape the output directory.
+        name = name.replace('/', '_').replace('\\', '_');
+        String suffix = Preferences.global().suffix.get() ? EXT_JPG_SUFFIX : EXT_JPG;
+        if (name.toLowerCase(Locale.ROOT).endsWith(EXT_RAW)) {
+            name = name.substring(0, name.length() - EXT_RAW.length()) + suffix;
+        } else if (!name.toLowerCase(Locale.ROOT).endsWith(EXT_JPG)) {
+            name = name + suffix;
+        }
         return dir + File.separator + name;
     }
 
