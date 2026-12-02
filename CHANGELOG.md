@@ -27,6 +27,7 @@ All notable changes to this fork are documented here. The format follows
   data now fails with an explicit parse error instead of producing a corrupt image.
 - `util/AtomicFile` with JVM unit tests for successful writes, missing directories, writer failure, and
   rename collisions.
+- `docs/TESTING.md` with the JVM test commands and a repeatable device smoke-test procedure.
 - Russian localization (`values-ru`) for the settings screen, notification, and transient error
   messages. User-visible text that was hardcoded in `NotifHandler` and `DngParseService` now comes from
   string resources with positional format arguments.

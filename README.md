@@ -190,7 +190,8 @@ docs/                        Architecture and maintenance notes
 
 ## Contributing
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md). Bug reports should include the device model, Android version,
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/TESTING.md`](docs/TESTING.md) for the JVM test
+suite and the device smoke test. Bug reports should include the device model, Android version,
 app version, reproduction steps, and `adb logcat` output from `DngParseService`, `DngParser`, and
 `DngScanJob`. A sample DNG is helpful when the issue is format-specific. Parser fixes should come with
 a sample file and a test; see the audit notes for the current coverage gaps.
