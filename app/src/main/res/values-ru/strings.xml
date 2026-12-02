@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DNG Processor</string>
+
+    <string name="category_features">Возможности</string>
+    <string name="pref_manual_select_title">Выбрать вручную</string>
+    <string name="pref_manual_select_summary">Выбрать файлы для обработки</string>
+    <string name="pref_reprocess_title">Повторить обработку</string>
+    <string name="pref_reprocess_summary">Последнее обработанное изображение</string>
+
+    <string name="category_files">Файлы</string>
+    <string name="pref_background_process_title">Фоновая обработка</string>
+    <string name="pref_background_process_desc">Автоматически находить новые файлы</string>
+    <string name="pref_delete_original_title">Удалять оригинал</string>
+    <string name="pref_delete_original_desc">Удалять успешно обработанные файлы</string>
+    <string name="pref_suffix_title">Добавлять суффикс</string>
+    <string name="pref_suffix_desc">Добавлять DNGP к имени нового файла</string>
+    <string name="pref_save_path_title">Папка сохранения</string>
+
+    <string name="category_saturation_map">Карта насыщенности</string>
+    <string name="category_saturation_map_desc">Настройка интенсивности по оттенкам</string>
+    <string name="pref_saturation_r_title">Красный — телесные тона</string>
+    <string name="pref_saturation_y_title">Жёлтый</string>
+    <string name="pref_saturation_g_title">Зелёный — трава</string>
+    <string name="pref_saturation_c_title">Голубой — листва</string>
+    <string name="pref_saturation_b_title">Синий — вода</string>
+    <string name="pref_saturation_i_title">Индиго — небо</string>
+    <string name="pref_saturation_v_title">Фиолетовый</string>
+    <string name="pref_saturation_m_title">Пурпурный</string>
+    <string name="pref_saturation_limit_title">Мягкий предел</string>
+    <string name="pref_saturation_reset_title">Сбросить</string>
+    <string name="pref_saturation_reset_desc">Восстановить значения по умолчанию</string>
+
+    <string name="category_pipeline">Конвейер</string>
+    <string name="pref_post_process_title">Режим постобработки</string>
+    <string name="post_processing_disabled">Выключено</string>
+    <string name="post_processing_natural">Естественный</string>
+    <string name="post_processing_boosted">Усиленный</string>
+    <string name="pref_noise_reduce_title">Шумоподавление</string>
+    <string name="pref_noise_reduce_desc">Устраняет цветовые артефакты</string>
+    <string name="pref_expose_fuse_title">Объединение экспозиций</string>
+    <string name="pref_expose_fuse_desc">Сжимает динамический диапазон</string>
+    <string name="pref_lce_title">Локальный контраст</string>
+    <string name="pref_lce_desc">Подчёркивает детали, делает изображение контрастнее</string>
+    <string name="pref_ahe_title">Адаптивное выравнивание гистограммы</string>
+    <string name="pref_ahe_desc">Улучшает видимость в сценах с широким динамическим диапазоном</string>
+    <string name="pref_forward_matrix_title">Прямая матрица</string>
+    <string name="pref_forward_matrix_desc">Настройка под конкретное устройство</string>
+    <string name="pref_gain_map_title">Карта усиления</string>
+    <string name="pref_gain_map_desc">Расширяет динамический диапазон</string>
+
+    <string name="category_other">Другое</string>
+    <string name="pref_donate_title">Поддержать</string>
+    <string name="pref_donate_desc">Поддержать разработку</string>
+
+    <string name="notification_channel_name">По умолчанию</string>
+    <string name="notification_processing">Обработка %1$s</string>
+    <string name="msg_delete_failed">Не удалось удалить %1$s</string>
+    <string name="msg_missing_metadata">В файле %1$s не хватает метаданных: %2$s</string>
+    <string name="msg_load_failed">Не удалось загрузить %1$s</string>
+</resources>

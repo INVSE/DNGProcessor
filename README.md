@@ -33,6 +33,7 @@ version F-Droid builds; see [Upstream and F-Droid](#upstream-and-f-droid).
 - Settings for output folder, a `_DNGP` filename suffix, deleting successfully processed originals,
   post-processing strength, exposure fusion, local contrast, gain map, forward matrix, and a
   per-hue saturation map.
+- English and Russian interface strings; the language follows the system locale.
 - Keeps the RAW file by default. The app has no network permission and no telemetry.
 
 ## How it works
@@ -48,6 +49,14 @@ version F-Droid builds; see [Upstream and F-Droid](#upstream-and-f-droid).
 
 The app requires Android 7.0 (API 24) or newer, a camera that can capture DNG, and OpenGL ES 3.0. It
 is built against API 28 (`targetSdkVersion 28`) and uses the legacy external-storage model.
+
+## Localization
+
+User-visible text lives in `app/src/main/res/values/strings.xml`; Russian translations are in
+`app/src/main/res/values-ru/strings.xml`. The app follows the system language, so a Russian-locale
+device shows the translated UI automatically. Preference keys are stored in `strings_prefs.xml` with
+`translatable="false"` because they are persisted SharedPreferences keys, not display text; the same
+applies to enum values, file paths, and the donation URL. Do not localize those resources.
 
 ## Processing pipeline
 

@@ -69,15 +69,15 @@ public class DngParseService extends IntentService {
                     sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE,
                             Uri.fromFile(resolvedFile)));
                 } else {
-                    postMsg("Could not delete " + file);
+                    postMsg(getString(R.string.msg_delete_failed, file));
                 }
             }
         } catch (TIFFTag.TIFFTagException e) {
             e.printStackTrace();
-            postMsg("Missing metadata in " + file + ": " + e.getMessage());
+            postMsg(getString(R.string.msg_missing_metadata, file, String.valueOf(e.getMessage())));
         } catch (Exception e) {
             e.printStackTrace();
-            postMsg("Could not load " + file);
+            postMsg(getString(R.string.msg_load_failed, file));
         }
         NotifHandler.done(this);
     }

@@ -51,5 +51,12 @@
     <string name="category_other">Other</string>
     <string name="pref_donate_title">Donate</string>
     <string name="pref_donate_desc">Support my work</string>
-    <string name="pref_donate_url">https://play.google.com/store/apps/details?id=amirz.donation</string>
+    <string name="pref_donate_url" translatable="false">https://play.google.com/store/apps/details?id=amirz.donation</string>
+
+    <!-- Notifications and transient messages. -->
+    <string name="notification_channel_name">Default</string>
+    <string name="notification_processing">Processing %1$s</string>
+    <string name="msg_delete_failed">Could not delete %1$s</string>
+    <string name="msg_missing_metadata">Missing metadata in %1$s: %2$s</string>
+    <string name="msg_load_failed">Could not load %1$s</string>
 </resources>

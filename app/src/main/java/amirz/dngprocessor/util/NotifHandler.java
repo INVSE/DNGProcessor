@@ -20,7 +20,8 @@ public class NotifHandler {
 
     public static void createChannel(Context context) {
         if (ATLEAST_OREO) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL, "Default",
+            NotificationChannel channel = new NotificationChannel(CHANNEL,
+                    context.getString(R.string.notification_channel_name),
                     NotificationManager.IMPORTANCE_LOW);
             channel.enableLights(false);
             channel.enableVibration(false);
@@ -37,7 +38,7 @@ public class NotifHandler {
         }
 
         mBuilder.setSmallIcon(R.drawable.ic_notif)
-                .setContentTitle("Processing " + name)
+                .setContentTitle(service.getString(R.string.notification_processing, name))
                 .setContentIntent(pendingIntent);
 
         service.startForeground(FOREGROUND_ID, mBuilder.build());

@@ -6,12 +6,20 @@ All notable changes to this fork are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Russian localization (`values-ru`) for the settings screen, notification, and transient error
+  messages. User-visible text that was hardcoded in `NotifHandler` and `DngParseService` now comes from
+  string resources with positional format arguments.
+
 ### Changed
 
 - Refreshed `README.md` after a review of upstream issues, forks, and F-Droid: corrected the API level
   wording (requires API 24, targets API 28), documented the maintenance-fork status, listed the settings
   that exist, and expanded known limitations (parser coverage, silent write errors, retry behaviour,
   memory, and the disabled noise-reduction stages).
+- Preference keys, enum values, the default output path, and the donation URL are marked
+  `translatable="false"` so localization cannot change persisted setting keys or functional values.
 
 ## [5-fork.1] - 2026-12-02
 

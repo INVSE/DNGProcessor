@@ -1,30 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Preference keys persisted in SharedPreferences. They are not user-visible text and must never be
+    translated: a localized value would change the key and orphan existing settings.
+-->
 <resources>
-    <string name="pref_reprocess">pref_reprocess</string>
-    <string name="pref_manual_select">pref_manual_select</string>
+    <string name="pref_reprocess" translatable="false">pref_reprocess</string>
+    <string name="pref_manual_select" translatable="false">pref_manual_select</string>
 
-    <string name="pref_background_process">pref_background_process</string>
-    <string name="pref_delete_original">pref_delete_original</string>
-    <string name="pref_suffix">pref_suffix</string>
-    <string name="pref_save_path">pref_save_path</string>
+    <string name="pref_background_process" translatable="false">pref_background_process</string>
+    <string name="pref_delete_original" translatable="false">pref_delete_original</string>
+    <string name="pref_suffix" translatable="false">pref_suffix</string>
+    <string name="pref_save_path" translatable="false">pref_save_path</string>
 
-    <string name="pref_saturation_mult">pref_saturation_mult</string>
-    <string name="pref_saturation_r">pref_saturation_r</string>
-    <string name="pref_saturation_y">pref_saturation_y</string>
-    <string name="pref_saturation_g">pref_saturation_g</string>
-    <string name="pref_saturation_c">pref_saturation_c</string>
-    <string name="pref_saturation_b">pref_saturation_b</string>
-    <string name="pref_saturation_i">pref_saturation_i</string>
-    <string name="pref_saturation_v">pref_saturation_v</string>
-    <string name="pref_saturation_m">pref_saturation_m</string>
-    <string name="pref_saturation_limit">pref_saturation_limit</string>
-    <string name="pref_saturation_reset">pref_saturation_reset</string>
+    <string name="pref_saturation_mult" translatable="false">pref_saturation_mult</string>
+    <string name="pref_saturation_r" translatable="false">pref_saturation_r</string>
+    <string name="pref_saturation_y" translatable="false">pref_saturation_y</string>
+    <string name="pref_saturation_g" translatable="false">pref_saturation_g</string>
+    <string name="pref_saturation_c" translatable="false">pref_saturation_c</string>
+    <string name="pref_saturation_b" translatable="false">pref_saturation_b</string>
+    <string name="pref_saturation_i" translatable="false">pref_saturation_i</string>
+    <string name="pref_saturation_v" translatable="false">pref_saturation_v</string>
+    <string name="pref_saturation_m" translatable="false">pref_saturation_m</string>
+    <string name="pref_saturation_limit" translatable="false">pref_saturation_limit</string>
+    <string name="pref_saturation_reset" translatable="false">pref_saturation_reset</string>
 
-    <string name="pref_post_process">pref_post_process</string>
-    <string name="pref_noise_reduce">pref_noise_reduce</string>
-    <string name="pref_expose_fuse">pref_expose_fuse</string>
-    <string name="pref_lce">pref_lce</string>
-    <string name="pref_ahe">pref_ahe</string>
-    <string name="pref_forward_matrix">pref_forward_matrix</string>
-    <string name="pref_gain_map">pref_gain_map</string>
+    <string name="pref_post_process" translatable="false">pref_post_process</string>
+    <string name="pref_noise_reduce" translatable="false">pref_noise_reduce</string>
+    <string name="pref_expose_fuse" translatable="false">pref_expose_fuse</string>
+    <string name="pref_lce" translatable="false">pref_lce</string>
+    <string name="pref_ahe" translatable="false">pref_ahe</string>
+    <string name="pref_forward_matrix" translatable="false">pref_forward_matrix</string>
+    <string name="pref_gain_map" translatable="false">pref_gain_map</string>
 </resources>

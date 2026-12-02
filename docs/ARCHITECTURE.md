@@ -108,3 +108,18 @@ not listed.
 `DngParser` writes a JPEG at quality 95, copies a small set of EXIF fields (orientation, date/time,
 make/model, software, resolution), optionally writes focal length/aperture/exposure/ISO, and asks
 MediaStore to index the result. Output naming is handled by `util/Path`.
+
+## Resources and localization
+
+Display text is resolved from resources, never from literals in code or persisted values:
+
+- `values/strings.xml` — default (English) UI text, including notification and error messages.
+- `values/strings_prefs.xml` — SharedPreferences keys. Every entry is `translatable="false"`, because
+  `GlobalPreferences.apply` reads keys with `Resources.getString`; a localized key would silently point
+  at a different preference.
+- `values/config.xml` — functional defaults such as the output path and the post-processing enum value;
+  these are `translatable="false"` as well. `post_processing_preset_names` stays untranslated as an
+  array but references translatable strings, so the list itself is localized while its values are not.
+- `values-ru/strings.xml` — Russian UI text.
+
+The app has no in-app language override: on API 24–28 the resource system follows the device locale.
