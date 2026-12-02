@@ -69,7 +69,7 @@ with `glReadPixels` block by block.
 
 The parser reads the following tags:
 
-- Image dimensions, strip offsets/counts.
+- Image dimensions, compression, strip offsets/counts, and tile offsets/counts with their grid size.
 - CFA pattern and black/white levels.
 - Calibration illuminants, camera calibration matrices, colour matrices, forward matrices.
 - `AsShotNeutral`, `NoiseProfile` (parsed), `DefaultCropOrigin/Size`.
@@ -78,9 +78,10 @@ The parser reads the following tags:
 
 Known limitations:
 
-- `Compression`, `BitsPerSample`, `ActiveArea`, `DefaultScale`, `BlackLevelRepeatDim`, and `OpcodeList3`
-  are not interpreted. Tiled or losslessly compressed DNGs can decode incorrectly; packed 12-bit samples
-  are not supported.
+- Uncompressed strips (`Compression` 1) and lossless JPEG (`Compression` 7, SOF3) strips or tiles are
+  supported. Other compression values are rejected. `ActiveArea`, `DefaultScale`,
+  `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted; packed 12-bit samples are not
+  supported.
 - A single-value `BlackLevel` is not expanded to a 2×2 pattern.
 - Only little-endian (`II`) TIFF files are accepted.
 - `AsShotWhiteXY` is not supported; `AsShotNeutral` is required.

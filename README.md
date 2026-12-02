@@ -128,10 +128,11 @@ The image pipeline itself is unchanged from upstream in this release.
 These are properties of the current code, not device-specific bugs. They are documented so users and
 contributors can judge whether a fix belongs here.
 
-- **Parser coverage.** The reader expects little-endian, uncompressed DNG strips. `Compression`,
-  `BitsPerSample`, `ActiveArea`, `DefaultScale`, `BlackLevelRepeatDim`, and `OpcodeList3` are not
-  interpreted, so tiled or losslessly compressed DNGs may decode incorrectly instead of reporting an
-  error. Packed 12-bit samples are not supported.
+- **Parser coverage.** The reader accepts little-endian DNGs with uncompressed strips (`Compression`
+  1) or single-component lossless JPEG data (`Compression` 7) in strips or tiles. Other compression
+  values and multi-component (LinearRaw) data are rejected with a parse error. `ActiveArea`,
+  `DefaultScale`, `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted, and packed 12-bit
+  samples are not supported.
 - **Metadata assumptions.** A single-value `BlackLevel` is not expanded to a 2×2 pattern, `AsShotWhiteXY`
   is unsupported, and some calibration illuminants fall outside the whitelist. Such files can fail to
   load despite being valid DNGs.

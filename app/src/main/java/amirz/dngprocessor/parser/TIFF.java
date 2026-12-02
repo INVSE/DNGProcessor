@@ -17,6 +17,10 @@ public class TIFF {
     public static final int TAG_SamplesPerPixel = 277;
     public static final int TAG_RowsPerStrip = 278;
     public static final int TAG_StripByteCounts = 279;
+    public static final int TAG_TileWidth = 322;
+    public static final int TAG_TileLength = 323;
+    public static final int TAG_TileOffsets = 324;
+    public static final int TAG_TileByteCounts = 325;
     public static final int TAG_XResolution = 282;
     public static final int TAG_YResolution = 283;
     public static final int TAG_PlanarConfiguration = 284;

@@ -14,6 +14,22 @@ it is not a legal opinion.
 
 - `gradle/wrapper/gradle-wrapper.jar` and the Gradle wrapper scripts — Apache License 2.0.
 
+## Lossless JPEG decoder
+
+`app/src/main/java/amirz/dngprocessor/parser/LosslessJpeg.java` is based on the lossless JPEG
+decoder in [stevenswall/AutoDigNeGrader](https://github.com/stevenswall/AutoDigNeGrader) at commit
+`0283922` (LGPL-3.0). The fork rewrote the Huffman decoding (canonical min/max-code tables instead
+of 64K-entry lookahead tables), counts restart intervals per MCU so markers may fall inside a row,
+validates precision/components/block geometry, and reports malformed streams through `ParseException`.
+The adapted file remains under LGPL-3.0 as part of this project.
+
+## Test image data
+
+`app/src/test/resources/ljpeg/pixel4a-tile.bin` is a 256x256 lossless JPEG tile extracted from a
+Google Pixel 4a DNG sample published on raw.pixls.us (sample id 4176). It is used only as a decoder
+regression vector. SHA-256:
+`7f3563ea9049271b93e4dad80681110231dc7ff92b65f9b2ad5a5b681c647f5a`.
+
 ## Shader material
 
 `res/raw/stage1_1_fs.glsl` follows the black-level/white-level linearisation from upstream, with the
