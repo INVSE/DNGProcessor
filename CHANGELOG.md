@@ -6,6 +6,13 @@ All notable changes to this fork are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Refreshed `README.md` after a review of upstream issues, forks, and F-Droid: corrected the API level
+  wording (requires API 24, targets API 28), documented the maintenance-fork status, listed the settings
+  that exist, and expanded known limitations (parser coverage, silent write errors, retry behaviour,
+  memory, and the disabled noise-reduction stages).
+
 ## [5-fork.1] - 2026-12-02
 
 ### Fixed

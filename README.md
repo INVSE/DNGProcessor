@@ -4,34 +4,50 @@
 [![License: LGPL-3.0](https://img.shields.io/badge/license-LGPL--3.0-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Android%207.0%2B-3ddc84.svg)
 
-DNG Processor is a background RAW converter for Android. It watches for new DNG files produced by the
-device camera, processes them on the GPU with OpenGL ES 3.0, and writes JPEGs to a configurable folder.
-The original RAW file is kept unless **Delete original** is enabled in settings.
+DNG Processor is an Android app that converts DNG/RAW photos to JPEG on the GPU. It watches for new
+DNG files created by the camera app, renders them through an OpenGL ES 3.0 pipeline, and writes a
+quality-95 JPEG to a folder you choose (default `DCIM/Processed`). Processing is fully on-device:
+the app has no `INTERNET` permission and no analytics. The original RAW is kept by default, so a
+failed conversion never costs you the shot.
 
-This repository is a fork of [amirzaidi/DNGProcessor](https://github.com/amirzaidi/DNGProcessor),
-based on upstream `dev` at `29a188b`. It keeps the original image pipeline and adds maintenance fixes,
-build/CI updates, and project documentation.
+## Project status
+
+This repository is a **maintenance fork** of [amirzaidi/DNGProcessor](https://github.com/amirzaidi/DNGProcessor).
+Upstream `dev` was last updated on 2021-04-18 (commit `29a188b`); its maintainer has said publicly
+that the project is a hobby he is not actively developing. This fork keeps that code buildable,
+documents what it actually does, and fixes maintenance-level defects. It does **not** claim a new
+or improved image pipeline: the shaders and colour maths are upstream's.
+
+The fork is versioned `5-fork.1` (`versionCode` 6) and is distributed as source and CI-built debug
+APKs, not through an app store. Upstream's last tagged release is `v5` (2019), which is also the
+version F-Droid builds; see [Upstream and F-Droid](#upstream-and-f-droid).
 
 ## Features
 
-- Automatic detection of new DNG files through `JobScheduler` content triggers.
-- Fully on-device processing; the app has no `INTERNET` permission and no analytics.
-- GPU pipeline: black-level normalisation, Bayer demosaic, white balance, exposure fusion,
-  local contrast, tone mapping, and JPEG encoding.
-- Per-device sensor/colour profiles for several OnePlus, Xiaomi, Motorola, and generic devices.
-- Configurable output folder, optional `_DNGP` filename suffix, optional original deletion.
-- Keeps the RAW file by default, so a failed conversion never loses the shot.
+- Automatic detection of new DNG files through a `JobScheduler` content trigger, re-armed after boot.
+- Manual selection of one or more DNG files, and reprocessing of the last converted image.
+- GPU pipeline: black-level normalisation, Bayer demosaic, white balance, exposure fusion, local
+  contrast, tone mapping, and JPEG encoding.
+- Device profiles for OnePlus 3/5/6/7, Xiaomi Mi 9 and Redmi, and Moto G6, plus a generic profile used
+  for any other model.
+- Settings for output folder, a `_DNGP` filename suffix, deleting successfully processed originals,
+  post-processing strength, exposure fusion, local contrast, gain map, forward matrix, and a
+  per-hue saturation map.
+- Keeps the RAW file by default. The app has no network permission and no telemetry.
 
 ## How it works
 
-1. `BootReceiver` and the main activity schedule a content-trigger job on `MediaStore.Images`.
-2. `DngScanJob` receives new image URIs and filters DNG candidates.
-3. `DngParseService` runs the conversion on a background thread and shows a foreground notification.
-4. `DngParser` reads the TIFF/DNG structure, builds `SensorParams`/`ProcessParams`, and starts the GPU pipeline.
+1. `BootReceiver` and `MainActivity` schedule a content-trigger job on `MediaStore.Images`.
+2. `DngScanJob` receives changed image URIs and filters DNG candidates.
+3. `DngParseService` is a foreground `IntentService`; conversions run one at a time on a worker thread
+   and report progress in a notification.
+4. `DngParser` reads the TIFF/DNG structure into `SensorParams`/`ProcessParams` and starts the pipeline.
 5. `StagePipeline` renders the image in 48-row blocks through a fixed sequence of fragment shaders.
-6. The result is encoded as JPEG quality 95, EXIF metadata is copied, and the file is published to MediaStore.
+6. The result is encoded as JPEG quality 95, EXIF metadata is copied, and the file is published to
+   MediaStore.
 
-The app targets Android 7.0 (API 24) and expects a device with RAW capture and OpenGL ES 3.0 support.
+The app requires Android 7.0 (API 24) or newer, a camera that can capture DNG, and OpenGL ES 3.0. It
+is built against API 28 (`targetSdkVersion 28`) and uses the legacy external-storage model.
 
 ## Processing pipeline
 
@@ -50,7 +66,9 @@ The app targets Android 7.0 (API 24) and expects a device with RAW capture and O
 | `BlurLCE` | `stage3_2_blur_fs` | Multi-scale local contrast enhancement |
 | `ToneMap` | `stage3_3_tonemap_fs` | xyY → XYZ → ProPhoto → sRGB, saturation, ACR3 tone curve, dithering |
 
-A more detailed description is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+Exposure fusion, local contrast, and the tone map can be toggled in settings; `Disabled`, `Natural`,
+and `Boosted` presets change sharpening, histogram strength, and saturation. A more detailed
+description is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Requirements
 
@@ -71,7 +89,8 @@ chmod +x gradlew
 The debug APK is written to `app/build/outputs/apk/debug/DNGProcessor-debug.apk`.
 
 The project uses the original Gradle 6.1.1 / Android Gradle Plugin 4.0.1 toolchain. The GitHub Actions
-workflow builds the debug APK on every push to `dev` and on pull requests.
+workflow builds the debug APK on every push to `dev` and on pull requests. Because current `sdkmanager`
+releases refuse to run on JDK 11, CI installs SDK packages under JDK 17 and then builds with JDK 11.
 
 ## Install
 
@@ -84,22 +103,51 @@ upstream (`amirz.dngprocessor`), so a properly signed release can replace the up
 - Output files always get a JPEG extension. Source names with uppercase or mixed-case `.DNG` no longer
   produce a JPEG file named `.DNG`.
 - RAW detection is case-insensitive, so uppercase `.DNG` files are recognised by the background scanner.
-- Provider-supplied output names are sanitised so they cannot escape the configured output directory.
-- Fork version is `5-fork.1` (`versionCode` 6).
-- Added README, architecture notes, changelog, contributing guide, security policy, third-party notices,
-  GitHub Actions build, and issue/PR templates.
+- Provider-supplied output names are sanitised so they cannot escape the configured output directory;
+  empty names fall back to a safe base name.
+- Fork version is `5-fork.1` (`versionCode` 6); the Gradle wrapper is tracked as executable.
+- Added this README, architecture notes, changelog, contributing guide, security policy, third-party
+  notices, GitHub Actions build, and issue/PR templates.
 
 The image pipeline itself is unchanged from upstream in this release.
 
 ## Known limitations
 
-- The parser expects uncompressed DNG strips. Tiled or losslessly compressed DNGs may decode incorrectly
-  instead of reporting an error.
-- Packed 12-bit samples and some `BlackLevel` layouts are not handled.
-- Very large images can exceed memory limits on low-RAM devices; the app uses `largeHeap`.
-- The app uses the legacy external-storage model. Newer Android versions may require a writable output
-  folder and manual permission handling.
-- There are no automated image-quality tests; changes to shaders or colour maths need device testing.
+These are properties of the current code, not device-specific bugs. They are documented so users and
+contributors can judge whether a fix belongs here.
+
+- **Parser coverage.** The reader expects little-endian, uncompressed DNG strips. `Compression`,
+  `BitsPerSample`, `ActiveArea`, `DefaultScale`, `BlackLevelRepeatDim`, and `OpcodeList3` are not
+  interpreted, so tiled or losslessly compressed DNGs may decode incorrectly instead of reporting an
+  error. Packed 12-bit samples are not supported.
+- **Metadata assumptions.** A single-value `BlackLevel` is not expanded to a 2×2 pattern, `AsShotWhiteXY`
+  is unsupported, and some calibration illuminants fall outside the whitelist. Such files can fail to
+  load despite being valid DNGs.
+- **Output errors can be silent.** The JPEG encoder's return value and write exceptions are not
+  propagated, so a failed write may still look like a success in the notification.
+- **Retry behaviour.** The background scanner marks a file as seen before conversion. If a conversion
+  fails, that file is not retried automatically; use **Select manually** to process it again.
+- **Memory.** The pipeline holds several full-resolution FP16 textures and uses `largeHeap`. Very large
+  images (for example 50 MP) can fail with `OutOfMemoryError` on devices with a 512 MB heap limit. Each
+  texture also allocates a framebuffer per draw and never deletes it, so memory use grows during a run.
+- **Storage model.** The app uses legacy shared storage and asks for `WRITE_EXTERNAL_STORAGE`. On newer
+  Android versions the configured folder must be writable for the app; scoped-storage behaviour is not
+  adapted to API 29+.
+- **Noise reduction.** The dedicated `noisereduce` stages are commented out in `StagePipeline`, so the
+  **Noise reduction** setting currently has no visible effect.
+- **Exposure.** Output is often darker than the OEM JPEG; upstream reports range from about 0.5 to
+  2 EV depending on device (issues #5, #7, #16). This is a characteristic of the tone curve, not a
+  per-device defect.
+- **Tests.** There are no automated parser or image-quality tests. Changes to shaders or colour maths
+  need testing on real devices with real DNGs.
+
+## Upstream and F-Droid
+
+- Upstream: <https://github.com/amirzaidi/DNGProcessor> (`dev` at `29a188b`, 2021-04-18).
+- F-Droid: <https://f-droid.org/en/packages/amirz.dngprocessor/> — version `5` (`versionCode` 5), built
+  from the `v5` tag of 2019-03-26, so it predates the 2020 pipeline rewrite.
+- Open upstream issues most relevant to this fork: #4 (could not load / `.DNG` output), #9 (black JPEG),
+  #13 (autoprocessing), #14 (50 MP OOM), #16 (maintainer status). Issue numbers are upstream's.
 
 ## Repository layout
 
@@ -116,7 +164,8 @@ docs/                        Architecture and maintenance notes
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md). Bug reports should include the device model, Android version,
 app version, reproduction steps, and `adb logcat` output from `DngParseService`, `DngParser`, and
-`DngScanJob`. A sample DNG is helpful when the issue is format-specific.
+`DngScanJob`. A sample DNG is helpful when the issue is format-specific. Parser fixes should come with
+a sample file and a test; see the audit notes for the current coverage gaps.
 
 ## License
 
