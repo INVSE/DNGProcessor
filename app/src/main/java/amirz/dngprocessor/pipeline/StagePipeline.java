@@ -65,12 +65,13 @@ public class StagePipeline implements AutoCloseable {
         // RAW -> XYZ -> xyY
         addStage(new PreProcess(raw));
         if (!sensor.linearRaw) {
-            // LinearRaw is already demosaiced: the green plane and the demosaic
-            // stage that builds the intermediate RGB texture are both skipped.
             addStage(new GreenDemosaic());
-            addStage(new ToIntermediate());
+            addStage(new ToIntermediate(colorspace.sensorToXYZ_D50));
+        } else {
+            // LinearRaw is already demosaiced. ChromaFilter only converts its
+            // sensor RGB to xyY; the Bayer path does that in ToIntermediate.
+            addStage(new ChromaFilter(colorspace.sensorToXYZ_D50));
         }
-        addStage(new ChromaFilter(colorspace.sensorToXYZ_D50));
         addStage(new EdgeMirror());
 
         // Noise Reduce

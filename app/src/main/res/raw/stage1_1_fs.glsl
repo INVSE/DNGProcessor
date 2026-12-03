@@ -90,5 +90,5 @@ void main() {
         */
     }
 
-    intermediate = clamp(g * (v - bl) / (whiteLevel - bl), 0.0, 1.0);
+    intermediate = g * (v - bl) / (whiteLevel - bl);
 }

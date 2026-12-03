@@ -55,13 +55,13 @@ new texture; later stages read earlier textures through `StageMap`.
 
 1. **PreProcess** — normalises raw samples by black/white level, applies a gain map, handles bad pixels.
 2. **GreenDemosaic** — interpolates green at red/blue sites using directional gradients and a Su-style
-   correction.
-3. **ToIntermediate** — interpolates red/blue against green, applies white balance, reconstructs
-   highlights, converts sensor RGB to XYZ and then xyY.
+   correction (upstream Laroche/Prescott path).
+3. **ToIntermediate** — interpolates red/blue against green with ratio bilinear weights, applies white
+   balance, extends the white point in clipped highlights, converts sensor RGB to XYZ and then xyY.
    For LinearRaw, `PreProcess` writes the three-channel sensor RGB texture itself (per-channel black
    and white levels, gain map, the same highlight reconstruction); `GreenDemosaic` and
-   `ToIntermediate` are not added to the stage list, and `ChromaFilter` reads the `PreProcess`
-   texture instead.
+   `ToIntermediate` are not added to the stage list, and a pass-through `ChromaFilter` converts the
+   `PreProcess` sensor RGB texture to xyY.
 4. **EdgeMirror** — mirrors borders so later blurs do not sample invalid data.
 5. **DoubleExpose / Laplace / Merge** — optional exposure fusion: two virtual exposures, a Laplacian
    pyramid, and weighted recombination of detail.
