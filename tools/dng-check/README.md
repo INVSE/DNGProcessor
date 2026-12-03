@@ -3,7 +3,7 @@
 Dev-only TIFF/DNG conformance checker. Haskell, no dependencies outside GHC's
 boot libraries. **Not shipped in the APK**: the app stays offline and unchanged.
 
-The app parser has no automated tests. This tool is the spec oracle: it walks a
+The app parser has no container-level automated tests. This tool is the spec oracle: it walks a
 DNG the way a strict TIFF/DNG reader must, and reports structural defects and
 metadata combinations the current pipeline cannot handle (see `notes/audit/`).
 
@@ -28,6 +28,9 @@ installer needs a C compiler; a plain `ghc` package from the distro is enough.
 `make clean` also removes the generated fixtures. The binary is ignored by git;
 the build keeps `.o`/`.hi` inside the container and strips the executable
 (about 10 MB instead of 20 MB with debug info).
+
+CI builds the checker with GHC 9.4.7 and runs the fixture suite in the
+`dng-check` job of `.github/workflows/android.yml`.
 
 ## Usage
 

@@ -128,6 +128,9 @@ upstream (`amirz.dngprocessor`), so a properly signed release can replace the up
   `GL_FRAGMENT_PRECISION_HIGH`.
 - JVM unit tests cover the lossless-JPEG decoder (synthetic streams plus a real Pixel 4a tile) and the
   atomic output helper.
+- A standalone dev-only checker, [`tools/dng-check`](tools/dng-check/README.md), validates TIFF/DNG
+  structure and metadata with an independent Haskell reader and flags valid features the app parser does
+  not handle. It is built and tested in CI and is not shipped in the APK.
 - Fork version is `5-fork.1` (`versionCode` 6); the Gradle wrapper is tracked as executable.
 - Added this README, architecture notes, changelog, contributing guide, security policy, third-party
   notices, GitHub Actions build, and issue/PR templates.
@@ -165,9 +168,9 @@ contributors can judge whether a fix belongs here.
 - **Exposure.** Output is often darker than the OEM JPEG; upstream reports range from about 0.5 to
   2 EV depending on device (issues #5, #7, #16). This is a characteristic of the tone curve, not a
   per-device defect.
-- **Tests.** JVM tests cover the lossless-JPEG decoder and `AtomicFile`; there are no automated
-  image-quality tests. Shader, GL-resource, and colour changes still need testing on real devices with
-  real DNGs.
+- **Tests.** JVM tests cover the lossless-JPEG decoder and `AtomicFile`, and `tools/dng-check` validates
+  the container structure of sample files; there are no automated image-quality tests. Shader,
+  GL-resource, and colour changes still need testing on real devices with real DNGs.
 
 ## Upstream and F-Droid
 
@@ -185,6 +188,7 @@ app/                         Android application module
   src/main/res/raw/          GLSL shaders
   src/main/res/xml/          Preference screen
 docs/                        Architecture and maintenance notes
+tools/dng-check/             Dev-only TIFF/DNG structure checker (Haskell, not shipped)
 .github/                     CI, issue templates, PR template
 ```
 
