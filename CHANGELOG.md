@@ -8,6 +8,10 @@ All notable changes to this fork are documented here. The format follows
 
 ### Fixed
 
+- Uncompressed CFA data may now be packed 12-bit as defined by TIFF 6.0: two samples per three bytes,
+  most significant bits first, each row starting on a byte boundary. The reader unpacks a row at a
+  time, supports `LinearizationTable` on top of it, and keeps 8 and 16-bit paths unchanged.
+
 - EXIF is now written before the JPEG reaches external storage: the encoder
   writes to a private cache file, metadata is added there, and only then is the
   finished file copied atomically to the output folder. This fixes empty EXIF on

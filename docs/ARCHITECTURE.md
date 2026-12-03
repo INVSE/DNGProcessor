@@ -84,8 +84,8 @@ Known limitations:
   tiles are supported. A lossless JPEG block may interleave several components per JPEG pixel; the
   decoded samples are a flat row-major stream wrapped at the block row width. Other compression values
   and `SamplesPerPixel` > 1 (LinearRaw) are rejected. `ActiveArea`, `DefaultScale`,
-  `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted; packed 12-bit uncompressed samples are
-  not supported (12-bit lossless JPEG is).
+  `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted. Uncompressed samples may be 8, 12
+  (packed, TIFF 6.0 layout) or 16-bit; 10 and 14-bit packing is rejected.
 - A single-value `BlackLevel` is not expanded to a 2×2 pattern.
 - Only little-endian (`II`) TIFF files are accepted.
 - `AsShotWhiteXY` is not supported; `AsShotNeutral` is required.
