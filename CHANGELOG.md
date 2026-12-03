@@ -27,6 +27,11 @@ All notable changes to this fork are documented here. The format follows
   vertex array once and flushes once per stage instead of calling `glFlush` plus a 1x1
   `glReadPixels` after every 48-row block. On the emulator a 12 MP DNG dropped from 1.77 s to about
   1.3 s; the output JPEG bytes are unchanged.
+- Lossless JPEG entropy data is read in 64-bit chunks when the next eight bytes contain no `0xFF`
+  stuffing byte, reducing bit-reader overhead. Decoded samples are unchanged.
+- The disk flush before the atomic JPEG rename is now the **Durable writes** setting, enabled by
+  default. Turning it off can save up to ~200 ms per conversion, but a sudden power loss may lose
+  the last written file.
 
 ### Added
 
