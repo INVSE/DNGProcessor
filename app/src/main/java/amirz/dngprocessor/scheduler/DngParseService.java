@@ -14,6 +14,7 @@ import java.io.File;
 import amirz.dngprocessor.parser.TIFFTag;
 import amirz.dngprocessor.util.NotifHandler;
 import amirz.dngprocessor.util.Path;
+import amirz.dngprocessor.util.Prof;
 import amirz.dngprocessor.Preferences;
 import amirz.dngprocessor.R;
 import amirz.dngprocessor.util.LocaleHelper;
@@ -52,6 +53,7 @@ public class DngParseService extends IntentService {
         Uri uri = intent.getData();
         String file = Path.getFileFromUri(this, uri);
         Log.e(TAG, "onHandleIntent " + file);
+        long[] prof = Prof.start();
 
         NotifHandler.create(this, file);
         try {
@@ -85,6 +87,7 @@ public class DngParseService extends IntentService {
             e.printStackTrace();
             postMsg(getString(R.string.msg_load_failed, file));
         }
+        Prof.mark("service-total", prof);
         NotifHandler.done(this);
     }
 

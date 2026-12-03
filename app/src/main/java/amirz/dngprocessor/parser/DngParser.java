@@ -15,6 +15,7 @@ import java.nio.ByteBuffer;
 
 import amirz.dngprocessor.pipeline.StagePipeline;
 import amirz.dngprocessor.util.AtomicFile;
+import amirz.dngprocessor.util.Prof;
 import amirz.dngprocessor.util.NotifHandler;
 import amirz.dngprocessor.util.Path;
 import amirz.dngprocessor.Preferences;
@@ -162,11 +163,14 @@ public class DngParser {
     }
 
     public void run() {
+        long[] prof = Prof.start();
+        long[] totalTime = Prof.start();
         NotifHandler.progress(mContext, 1, 0);
 
         Preferences pref = Preferences.global();
 
         ByteReader.ReaderWithExif reader = ByteReader.fromUri(mContext, mUri);
+        Prof.mark("io-read", prof);
         Log.e(TAG, "Starting processing of " + mFile + " (" + mUri.getPath() + ") size " +
                 reader.length);
 
@@ -243,6 +247,7 @@ public class DngParser {
         } else {
             throw new ParseException("Unsupported DNG compression " + compression);
         }
+        Prof.mark("raw-decode", prof);
 
         sensor.cfaVal = getTag(tags, TIFF.TAG_CFAPattern).getByteArray();
         sensor.cfa = CFAPattern.get(sensor.cfaVal);
@@ -342,6 +347,7 @@ public class DngParser {
             sensor.calibrationTransform1 = DIAGONAL;
             sensor.calibrationTransform2 = DIAGONAL;
         }
+        Prof.mark("metadata", prof);
 
         ShaderLoader loader = ShaderLoader.getInstance(mContext);
 
@@ -368,6 +374,7 @@ public class DngParser {
                 Log.w(TAG, "Raw conversion step " + tag + ": " + completed + "/" + total);
             });
         }
+        Prof.mark("pipeline+close", prof);
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_SAVE);
         String savePath = Path.processedPath(pref.savePath.get(), mFile);
@@ -380,6 +387,7 @@ public class DngParser {
         } finally {
             argbOutput.recycle();
         }
+        Prof.mark("encode-write", prof);
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_META);
         try {
@@ -415,6 +423,8 @@ public class DngParser {
                 Uri.fromFile(new File(savePath))));
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + ADD_STEPS);
+        Prof.mark("exif+scan", prof);
+        Prof.mark("TOTAL", totalTime);
     }
 
     @SuppressWarnings("deprecation")

@@ -10,6 +10,7 @@ import amirz.dngprocessor.colorspace.ColorspaceConverter;
 import amirz.dngprocessor.gl.GLCore;
 import amirz.dngprocessor.gl.GLPrograms;
 import amirz.dngprocessor.util.ShaderLoader;
+import amirz.dngprocessor.util.Prof;
 import amirz.dngprocessor.gl.TexturePool;
 import amirz.dngprocessor.params.ProcessParams;
 import amirz.dngprocessor.params.SensorParams;
@@ -99,14 +100,22 @@ public class StagePipeline implements AutoCloseable {
         for (int i = 0; i < stageCount; i++) {
             Stage stage = mStages.get(i);
             reporter.onProgress(i, stageCount, stage.getClass().getSimpleName());
+            long[] useProgram = Prof.start();
             if (stage.isEnabled()) {
                 mConverter.useProgram(stage.getShader());
+                Prof.mark("useProgram:" + stage.getClass().getSimpleName(), useProgram);
+                long[] stageTime = Prof.start();
                 stage.execute(new StageMap(mStages.subList(0, i)));
+                Prof.mark("stage:" + stage.getClass().getSimpleName(), stageTime);
+            } else {
+                Prof.mark("useProgram:" + stage.getClass().getSimpleName(), useProgram);
             }
         }
 
         // Assume that last stage set everything but did not render yet.
+        long[] readback = Prof.start();
         mBlockProcessing.drawBlocksToOutput(mConverter);
+        Prof.mark("readback", readback);
 
         reporter.onProgress(stageCount, stageCount, "Done");
     }
