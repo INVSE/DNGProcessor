@@ -70,4 +70,84 @@
     <string name="msg_delete_failed">Could not delete %1$s</string>
     <string name="msg_missing_metadata">Missing metadata in %1$s: %2$s</string>
     <string name="msg_load_failed">Could not load %1$s</string>
+
+    <!-- Darkroom -->
+    <string name="darkroom_title">DNG Processor</string>
+    <string name="status_watching">Watching</string>
+    <string name="status_idle">Idle</string>
+    <string name="status_setup">Setup</string>
+    <string name="status_processing">Processing</string>
+    <string name="status_done">Done</string>
+    <string name="status_error">Error</string>
+
+    <string name="empty_title">No image loaded</string>
+    <string name="empty_subtitle">Open a DNG to preview the look, compare it with the v5 reference, then process.</string>
+    <string name="empty_permission_title">Storage access needed</string>
+    <string name="empty_permission_body">The app writes JPEGs to your chosen folder and watches for new DNG files. It never uses the network.</string>
+    <string name="empty_watcher_on">Background watching is on. New DNG files are converted automatically.</string>
+    <string name="empty_watcher_off">Background watching is off. Open a DNG manually or enable it in Settings.</string>
+
+    <string name="action_open">Open DNG</string>
+    <string name="action_grant">Grant access</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_process">Process</string>
+    <string name="action_process_n">Process %1$d</string>
+    <string name="action_reset_look">Reset look</string>
+    <string name="action_compare">A/B</string>
+
+    <string name="section_look">Look</string>
+    <string name="section_mode">Mode</string>
+    <string name="section_color">Color</string>
+    <string name="section_detail">Detail</string>
+    <string name="mode_neutral">Neutral</string>
+    <string name="mode_natural">Natural</string>
+    <string name="mode_boosted">Boosted</string>
+    <string name="film_off">Off</string>
+    <string name="film_portra">Portra 400</string>
+    <string name="film_velvia">Velvia 50</string>
+    <string name="film_hp5">HP5 Plus</string>
+
+    <string name="hue_red">Red</string>
+    <string name="hue_yellow">Yellow</string>
+    <string name="hue_green">Green</string>
+    <string name="hue_cyan">Cyan</string>
+    <string name="hue_blue">Blue</string>
+    <string name="hue_indigo">Indigo</string>
+    <string name="hue_violet">Violet</string>
+    <string name="hue_magenta">Magenta</string>
+
+    <string name="detail_denoise">Noise reduction</string>
+    <string name="detail_lce">Local contrast</string>
+
+    <string name="preview_v5">V5 ref</string>
+    <string name="preview_edited">Edited</string>
+    <string name="preview_hold">Hold for V5</string>
+    <string name="preview_badge">Live preview</string>
+    <string name="preview_loading">Decoding DNG…</string>
+    <string name="preview_rendering">Rendering…</string>
+    <string name="preview_error">Could not render this DNG</string>
+    <string name="meta_no_image">No image</string>
+    <string name="meta_mp">%1$d × %2$d · %3$.1f MP</string>
+
+    <string name="menu_queue">Processing queue</string>
+    <string name="menu_reprocess">Reprocess last image</string>
+    <string name="menu_about">About</string>
+    <string name="queue_title">Processing queue</string>
+    <string name="queue_empty">Nothing processed in this session.</string>
+    <string name="queue_state_waiting">Waiting</string>
+    <string name="queue_state_working">Processing</string>
+    <string name="queue_state_done">Done</string>
+    <string name="queue_state_error">Failed</string>
+    <string name="queue_step">%1$d / %2$d</string>
+
+    <string name="toast_no_recent">No recent image to reprocess</string>
+    <string name="toast_queued">Queued %1$d file(s) with the current look</string>
+    <string name="toast_permission_denied">Storage access is required to save JPEGs</string>
+    <string name="toast_open_failed">Could not open this file</string>
+    <string name="delete_confirm_title">Delete originals?</string>
+    <string name="delete_confirm_body">DNG files that were successfully processed will be removed. This cannot be undone.</string>
+    <string name="delete_confirm_enable">Delete originals</string>
+
+    <string name="about_title">About</string>
+    <string name="about_body">DNG Processor 26 renders CFA DNG files with the embedded upstream v5 pipeline and writes JPEG quality 95. The preview uses the same shaders; the final export runs at full resolution.\n\nLinearRaw DNGs and SamplesPerPixel above 1 are rejected because they have no v5 renderer.</string>
 </resources>

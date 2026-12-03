@@ -80,10 +80,15 @@ public class DngParseService extends IntentService {
             }
         } catch (TIFFTag.TIFFTagException e) {
             e.printStackTrace();
-            postMsg(getString(R.string.msg_missing_metadata, file, String.valueOf(e.getMessage())));
+            String message = getString(R.string.msg_missing_metadata, file,
+                    String.valueOf(e.getMessage()));
+            ConversionStatus.fail(message);
+            postMsg(message);
         } catch (Exception e) {
             e.printStackTrace();
-            postMsg(getString(R.string.msg_load_failed, file));
+            String message = getString(R.string.msg_load_failed, file);
+            ConversionStatus.fail(message);
+            postMsg(message);
         }
         NotifHandler.done(this);
     }

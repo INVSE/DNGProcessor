@@ -23,6 +23,17 @@ public final class LocaleHelper {
     private LocaleHelper() {
     }
 
+    private static int sGeneration;
+
+    /**
+     * Process-wide counter bumped when the language changes. Activities compare
+     * it in onResume and recreate themselves, so the darkroom behind the settings
+     * screen picks up the new locale too.
+     */
+    public static int generation() {
+        return sGeneration;
+    }
+
     public static String getLanguage(Context context) {
         String language = Utilities.prefs(context)
                 .getString(context.getString(R.string.pref_language), SYSTEM);
@@ -36,6 +47,7 @@ public final class LocaleHelper {
         Utilities.prefs(context).edit()
                 .putString(context.getString(R.string.pref_language), language)
                 .apply();
+        sGeneration++;
     }
 
     /**

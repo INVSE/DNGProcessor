@@ -36,6 +36,8 @@ uniform int filmProfile; // 0 off, 1 Portra 400, 2 Velvia 50, 3 HP5 Plus
 
 // Size
 uniform ivec2 outOffset;
+// 1,1 for the full-size export; cropSize / previewSize for the live preview.
+uniform vec2 renderScale;
 
 // Out
 out vec4 color;
@@ -353,8 +355,15 @@ vec3 gammaCorrectPixel(vec3 rgb) {
 #include film
 
 void main() {
-    ivec2 xy = ivec2(gl_FragCoord.xy) + outOffset;
-    xy.y += yOffset;
+    ivec2 xy;
+    if (renderScale.x == 1.f && renderScale.y == 1.f) {
+        // Keep the export on the exact integer path used before previews existed.
+        xy = ivec2(gl_FragCoord.xy) + outOffset;
+        xy.y += yOffset;
+    } else {
+        vec2 frag = gl_FragCoord.xy + vec2(0.f, float(yOffset));
+        xy = ivec2(frag * renderScale) + outOffset;
+    }
 
     // Sharpen and denoise value
     vec3 intermediate = processPatch(xy);

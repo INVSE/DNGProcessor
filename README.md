@@ -1,200 +1,246 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="DNG Processor 26 — RAW to JPEG on the GPU" width="100%">
+  <img src="docs/assets/banner.svg" alt="DNG Processor 26" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/INVSE/DNGProcessor26/releases/latest"><img src="https://img.shields.io/github/v/release/INVSE/DNGProcessor26?label=download&color=35d0ba" alt="Latest release"></a>
-  <a href="https://github.com/INVSE/DNGProcessor26/actions/workflows/android.yml"><img src="https://github.com/INVSE/DNGProcessor26/actions/workflows/android.yml/badge.svg?branch=dev" alt="Android CI"></a>
+  <a href="https://github.com/INVSE/DNGProcessor26/actions/workflows/android.yml"><img src="https://github.com/INVSE/DNGProcessor26/actions/workflows/android.yml/badge.svg?branch=dev" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-LGPL--3.0-blue.svg" alt="License: LGPL-3.0"></a>
-  <img src="https://img.shields.io/badge/Android-7.0%2B-3ddc84.svg" alt="Android 7.0+">
-  <img src="https://img.shields.io/badge/OpenGL%20ES-3.0-5b8cff.svg" alt="OpenGL ES 3.0">
-  <img src="https://img.shields.io/badge/network-offline-35d0ba.svg" alt="No network">
 </p>
 
-<p align="center">
-  <b>DNG/RAW → JPEG q95 on the GPU.</b><br>
-  Offline. No analytics. One renderer: upstream v5.
-</p>
+**Bayer CFA DNG in, JPEG q95 out, on the GPU.** One renderer: the upstream v5 pipeline. No network
+permission, no telemetry, no fallback path.
 
----
-
-## What this is
-
-An Android app that watches for DNG files, renders them through OpenGL ES 3.0, copies EXIF, and writes
-JPEG quality 95 to a folder you choose. The original RAW is kept unless **Delete original** is enabled.
-No `INTERNET` permission, no telemetry, no hidden dependencies.
-
-This is a maintenance fork of [amirzaidi/DNGProcessor](https://github.com/amirzaidi/DNGProcessor).
-Upstream was last touched in 2021.
-
-## The only renderer
-
-Every image goes through the official upstream **v5 release** (2019-03-26), embedded under
-`legacy/`. Nothing else renders.
-
-- The 2021 `StagePipeline` is **deleted**, not disabled: `pipeline/`, `gl/`, `colorspace/`, `math/`,
-  `util/ShaderLoader`, every `stage*.glsl` and its `import_*` helpers are gone. It produced a brighter,
-  flatter image than v5. There was no reason to keep it.
-- LinearRaw has no v5 renderer. It is rejected with a `ParseException`, not routed to a fallback.
-- `SamplesPerPixel > 1`, LinearRaw and other non-CFA photometric interpretations are rejected up front.
-
-**Parity check.** On the Sony SOG05 test DNG the output is pixel-identical to the official v5 APK:
-mean RGB `70.9 / 63.0 / 47.5`, `meanAbs = 0`, `max = 0`.
-
-CFA pipeline:
-
-`PreProcess → GreenDemosaic → ToIntermediate → Analysis → Blur → v5 ToneMap`
-
-Film emulation (optional) runs after the v5 tone map on display-referred sRGB: Portra 400, Velvia 50,
-HP5 Plus. Off by default. An optional file-name tag appends the stock, e.g. `_Portra400`.
-
-## Hard facts
+DNG Processor 26 is a small Android application for developing Bayer CFA DNG files. It is not a
+general-purpose RAW editor, and it does not try to become one. The scope is one conversion path,
+verified against the official v5 APK, with the parser extended where the DNG container turned out to
+be more interesting than the original code assumed.
 
 | | |
 |---|---|
-| Input | Bayer CFA DNG, uncompressed or lossless JPEG |
-| Output | JPEG q95, EXIF copied, original kept |
-| Colour | upstream v5, `Natural` preset, saturation limit `0.95` |
-| Not supported | LinearRaw, `SamplesPerPixel > 1`, non-CFA photometric, BigTIFF |
-| Privacy | no network permission, no analytics |
 | Platform | Android 7.0+ (API 24), OpenGL ES 3.0 |
-| JVM tests | 95 |
+| Input | Bayer CFA DNG — uncompressed or lossless JPEG |
+| Output | JPEG q95, EXIF copied, original kept |
+| Renderer | upstream v5, embedded under `legacy/` |
+| Network | none; no `INTERNET` permission declared |
+| License | LGPL-3.0 |
 
-## Screenshot
+## Design constraints
 
-<p align="center">
-  <img src="docs/assets/main.png" width="330" alt="DNG Processor 26 main screen">
-</p>
+**One renderer.** Every image goes through the official upstream v5 release (2019-03-26). It is the
+only image path in the APK. The 2021 `StagePipeline` is deleted, not disabled — it produced a
+brighter, flatter image, and keeping it as a fallback would have meant maintaining two colour
+pipelines forever.
 
-## Install
+**Parity is measured, not assumed.** On the Sony SOG05 reference DNG the output is pixel-identical to
+the official v5 APK: mean RGB `70.9 / 63.0 / 47.5`, `meanAbs = 0`, `max = 0`. That number is the
+reason this fork exists in its current shape.
 
-1. Download the APK from [Releases](https://github.com/INVSE/DNGProcessor26/releases/latest).
-2. Uninstall the official v5/F-Droid build first: different signing key. The fork APK is signed with the
-   project **debug key**; it is a test build, not a Play Store artifact.
-3. Grant storage access and set the output folder.
+**Reject, don't substitute.** LinearRaw has no v5 renderer, so it is rejected with a `ParseException`
+instead of being quietly routed somewhere else. Same for `SamplesPerPixel > 1` and other non-CFA
+photometric interpretations. An explicit error is better than a plausible-looking wrong image.
 
-Application ID: `amirz.dngprocessor`.
+**Offline by construction.** The app declares no `INTERNET` permission. There is no analytics SDK, no
+crash reporter, no update check. The only thing it talks to is the file system.
+
+## The pipeline
+
+```text
+DNG
+ │
+ ▼
+TIFF / DNG parsing          DngParser → DngDocument
+ │
+ ▼
+CFA validation              reject anything without a v5 path
+ │
+ ▼
+PreProcess
+ │
+ ▼
+GreenDemosaic
+ │
+ ▼
+ToIntermediate
+ │
+ ▼
+Analysis
+ │
+ ▼
+Blur
+ │
+ ▼
+v5 ToneMap
+ │
+ ▼
+JPEG · quality 95           EXIF copied, atomic rename
+```
+
+Film emulation is optional and runs after the v5 tone map, on display-referred sRGB: Portra 400,
+Velvia 50, HP5 Plus. Off by default. An optional filename tag appends the stock, e.g. `_Portra400`.
+
+## Darkroom
+
+The app opens into a darkroom rather than a settings list. Pick one or more DNGs — or open one from a
+file manager — and the selected file is decoded once, then rendered through the same embedded v5
+output stage at screen resolution.
+
+- **A/B against v5.** Drag the orange divider to compare the v5 reference (Natural preset, neutral
+  saturation, film off) with the current look. **Hold for V5** shows the reference full-frame.
+- **Looks.** Film chips, Natural/Boosted, per-hue saturation and the noise/LCE switches re-render only
+  the v5 output stage from the cached demosaic/analysis/blur intermediate. On the emulator with host
+  GPU a look change takes 40–80 ms; the first preview of a 12 MP DNG takes a few seconds.
+- **Batch.** The picker accepts several files; **Process** applies the current look to all of them.
+  The overflow menu shows the in-session queue and the last error.
+- **Full-quality export.** The preview is a screen-resolution look preview. **Process** runs the same
+  pipeline at full resolution. On the test DNG the export is pixel-identical to a build without the
+  preview (mean absolute difference 0, max 0).
+
+Output folder, EXIF-affecting options and **Delete original** live in the overflow menu. Enabling
+**Delete original** asks for confirmation first.
+
+## DNG support
+
+| Feature | Status |
+|---|---|
+| Uncompressed CFA | 8 / 10 / 12 / 14 / 16-bit, strip-based |
+| Lossless JPEG (`Compression = 7`) | SOF3 strips and tiles, multi-component interleave |
+| Packed samples | TIFF 6.0 MSB-first, byte-aligned row starts |
+| Opcode lists 1–3 | gain, vignette, bad pixels, row/column delta and scale, map table, map polynomial |
+| EXIF | preserved |
+| Byte order | little-endian (`II`) only |
+| Non-identity warp, fisheye, `TrimBounds` | parsed, skipped, logged |
+| LinearRaw, `SamplesPerPixel > 1`, non-CFA photometric | rejected |
+| BigTIFF | not supported |
+
+The parser is the part that grew the most. Lossless JPEG decoding for strips and tiles, packed 12-bit
+uncompressed samples, and opcode lists 1–3 are all in `parser/`, covered by JVM tests and by real
+camera files where possible.
+
+## Developer tooling
+
+The repository carries tools that are deliberately **not** shipped in the Android app. They are
+development instruments, and they are documented as such.
+
+### `dng-check` — a DNG/TIFF structure checker in Haskell
+
+Most Android DNG readers are validated by "it opened on my phone". That is not a test. `dng-check`
+walks a DNG the way a strict TIFF/DNG reader must and reports structural defects and metadata
+combinations the current pipeline cannot handle. It is the spec oracle for the parser.
+
+It does not decode pixels. It checks the container: header, IFD graph, value ranges, required DNG
+tags, CFA/black-level rules, strip/tile layout, opcode lists, and app-specific limitations. Output is
+available as a human report, one JSON object, or a canonical tag dump that can be diffed against
+`DngParser`.
+
+```bash
+# build in Docker, no host GHC required
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$PWD/tools/dng-check":/src -w /src haskell:9.4.7-slim \
+  ghc -O2 -optl-s -outputdir /tmp/build -o dng-check dng-check.hs
+
+./dng-check photo.dng              # report
+./dng-check --json photo.dng       # machine-readable
+./dng-check --strict photos/*.dng  # warnings become exit 1
+```
+
+Exit codes: `0` clean, `1` warnings under `--strict`, `2` structural errors or unreadable file.
+CI builds it with GHC 9.4.7 and runs a 16-case synthetic fixture suite in a separate job. See
+[`tools/dng-check/README.md`](tools/dng-check/README.md).
+
+### Reference renderer
+
+`tools/reference/` holds a Docker image with LibRaw's `dcraw_emu` and ImageMagick. `render.sh`
+produces linear 16-bit and sRGB TIFF references for a DNG; `diff.py` compares linear-light PPMs with
+PSNR, max error and CIEDE2000. It is a comparison harness for colour work, not part of the build.
+
+### Tests
+
+95 JVM tests (`./gradlew testDebugUnitTest`) cover the parser, the lossless JPEG decoder, atomic
+output and related logic, including a real Pixel 4a lossless-JPEG tile. Image-quality regressions are
+still checked by hand against the v5 APK and a reference DNG.
 
 ## Build
 
 | Requirement | Version |
 |---|---|
 | JDK | 11 |
-| Android SDK | platform 28 |
+| Android SDK platform | 28 |
 | Build tools | 29.0.2 |
 | Gradle / AGP | 6.1.1 / 4.0.1 |
 
 ```bash
+git clone https://github.com/INVSE/DNGProcessor26.git
+cd DNGProcessor26
+
 export ANDROID_HOME=/path/to/android-sdk
 echo "sdk.dir=$ANDROID_HOME" > local.properties
+
 chmod +x gradlew
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest
 ```
 
-APK: `app/build/outputs/apk/debug/DNGProcessor-debug.apk`. The JVM suite is 95 tests and needs no
-device. Release builds are unsigned.
+APK: `app/build/outputs/apk/debug/DNGProcessor-debug.apk`. Release builds are unsigned.
 
-CI installs SDK packages under JDK 17 (current `sdkmanager` refuses JDK 11), then builds with JDK 11.
-It runs the debug build, the JVM tests, and the separate `dng-check` job.
+CI installs SDK packages under JDK 17 (current `sdkmanager` refuses JDK 11), then switches to JDK 11
+for Gradle 6.1.1 / AGP 4.0.1. It runs the debug build, the JVM tests and the separate `dng-check` job.
 
-## DNG support
+## Install
 
-| Format | Status |
-|---|---|
-| CFA uncompressed | 8/10/12/14/16-bit, strips |
-| Lossless JPEG (`Compression = 7`) | SOF3 strips and tiles, multi-component interleave |
-| Packed samples | TIFF 6.0 MSB-first, byte-aligned row starts |
-| Opcode lists 1-3 | gain, vignette, bad pixels, row/column deltas and scales, map table, map polynomial |
-| Byte order | little-endian (`II`) only |
-| Non-identity warp / fisheye / `TrimBounds` | parsed and skipped with a log entry |
-| LinearRaw | rejected |
-| BigTIFF | not supported |
+1. Take the APK from [Releases](https://github.com/INVSE/DNGProcessor26/releases/latest).
+2. Uninstall the official v5 / F-Droid build first — different signing key. The fork APK is signed
+   with the project debug key; it is a test build, not a store artifact.
+3. Grant storage access and choose an output folder.
 
-## How it works
-
-1. `BootReceiver` / `MainActivity` schedule a content-trigger job on `MediaStore.Images`.
-2. `DngScanJob` filters DNG candidates from changed image URIs.
-3. `DngParseService` is a foreground `IntentService`; conversions are serialised on one worker thread.
-4. `DngParser` reads TIFF/DNG tags into `SensorParams`/`ProcessParams`, applies device overrides and
-   opcode lists, and rejects anything that is not CFA.
-5. The v5 renderer produces an ARGB bitmap.
-6. The bitmap is encoded to a private cache JPEG, EXIF is written there, and the file is copied to the
-   output folder through `AtomicFile` and published to MediaStore.
-
-## Settings
-
-- **Background processing** — scan for new DNGs.
-- **Delete original** — off by default.
-- **Add suffix** — write `_DNGP.jpg`.
-- **Save directory** — default `DCIM/Processed`.
-- **Durable writes** — flush before the atomic rename.
-- **Post-processing** — `Disabled`, `Natural`, `Boosted` (v5 preset).
-- **Saturation map**, **saturation limit**, **noise reduction**, **LCE**, **forward matrix**, **gain map**.
-- **Film emulation** — Off, Portra 400, Velvia 50, HP5 Plus.
-- **Film name in file name** — append `_Portra400` etc. when emulation is on.
-- **Language** — system, English, Russian.
-
-Exposure fusion and AHE were removed with the 2021 pipeline. They did nothing on the v5 path.
+Application ID: `amirz.dngprocessor`.
 
 ## Known limitations
 
-- Little-endian TIFF/DNG only. Uncompressed CFA is strip-based. LinearRaw and `SamplesPerPixel > 1`
-  are rejected. `DefaultScale` is not interpreted.
+- Little-endian TIFF/DNG only. Uncompressed CFA is strip-based. LinearRaw, BigTIFF and
+  `SamplesPerPixel > 1` are rejected. `DefaultScale` is not interpreted.
 - Sample-space opcode lists are applied. Non-identity warp, fisheye and `TrimBounds` are skipped.
-- The scanner marks a file as seen before conversion. A failed conversion is not retried automatically;
-  use **Select manually**.
+- The scanner marks a file as seen before conversion; a failed conversion is not retried
+  automatically. Use **Select manually**.
 - The v5 renderer holds several full-resolution FP16 textures and uses `largeHeap`. Very large images
   can still hit `OutOfMemoryError`.
 - Legacy shared storage with `WRITE_EXTERNAL_STORAGE`; scoped storage for API 29+ is not adapted.
 - v5 output is often darker than the OEM JPEG. That is the chosen renderer, not a bug.
 - No automated image-quality gate. Shader or colour changes still need a real device and a real DNG.
 
-## Fork changes
+These are documented rather than hidden behind fallback behaviour.
 
-- One image path: upstream v5 only. 2021 `StagePipeline` and LinearRaw support removed.
-- Parser: lossless JPEG, packed 10/12/14-bit, opcode lists 1-3, metadata fallbacks.
-- Output: atomic JPEG write, EXIF before the file reaches shared storage, loud write failures, `_DNGP`
-  suffix, optional film-stock suffix.
-- UI: English/Russian picker, durable-writes switch, film emulation.
-- Tooling: `dng-check` Haskell checker, CI, issue/PR templates, architecture and testing docs.
+## Project layout
 
-## Repository layout
-
-```
-app/                         Android application module
-  src/main/java/             Java sources (parser, v5 renderer, app)
-  src/main/res/raw/          v5 shaders and the film include
-  src/main/res/xml/          Preference screen
-  src/test/                  JVM unit tests
-  src/androidTest/           Device instrumentation tests
-docs/                        Architecture, testing notes, README assets
-tools/dng-check/             Dev-only TIFF/DNG structure checker (Haskell, not shipped)
-tools/reference/             Docker reference renderer and image diff metrics (not shipped)
-.github/                     CI, issue templates, PR template
+```text
+app/
+  src/main/java/            parser, v5 renderer, app
+  src/main/res/raw/         v5 shaders and the film include
+  src/main/res/xml/         preference screen
+  src/test/                 JVM unit tests
+  src/androidTest/          device instrumentation tests
+docs/                       architecture, testing notes, README assets
+tools/dng-check/            Haskell TIFF/DNG checker — developer tool, not shipped
+tools/reference/            Docker reference renderer and image-diff metrics — not shipped
+.github/                    CI, issue templates, PR template
 ```
 
-## Upstream
+## Upstream and lineage
 
-- <https://github.com/amirzaidi/DNGProcessor> — `dev` at `29a188b` (2021-04-18). Its 2021 pipeline is
-  not used here.
-- F-Droid: version `5`, built from the `v5` tag (2019-03-26). This fork matches that renderer.
-- Upstream issues: #4 (load / `.DNG` output), #9 (black JPEG), #13 (autoprocessing), #14 (50 MP OOM),
-  #16 (maintainer status).
+DNG Processor 26 is a maintenance and development fork of
+[amirzaidi/DNGProcessor](https://github.com/amirzaidi/DNGProcessor).
+
+- Upstream `dev` at `29a188b` (2021-04-18); its 2021 pipeline is not used here.
+- F-Droid version `5`, built from the `v5` tag (2019-03-26), is the rendering reference.
+- The fork adds the filename normalisation, lossless JPEG and opcode support, atomic output, the
+  darkroom, documentation and CI. Upstream rendering code and third-party components keep their
+  respective licences and attributions.
 
 ## Contributing
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/TESTING.md`](docs/TESTING.md). Bug reports need the
-device model, Android version, app version, reproduction steps, and `adb logcat` from
-`DngParseService`, `DngParser`, `DngScanJob`. A sample DNG helps.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/TESTING.md`](docs/TESTING.md). A useful bug report
+has the device model, Android version, app version, reproduction steps, `adb logcat` from
+`DngParseService` / `DngParser` / `DngScanJob` — and, ideally, the DNG that failed.
 
 ## License
 
-LGPL-3.0. See [`LICENSE`](LICENSE). Attribution is in [`THIRD_PARTY.md`](THIRD_PARTY.md).
-
-## Credits
-
-- Amir Zaidi and upstream contributors.
-- Device calibration data and testing: upstream contributors, including Urnyx05.
-- Tone-mapping curve material from AOSP/CTS and Adobe Camera Raw references.
-- Launcher artwork inherited from upstream.
+[LGPL-3.0](LICENSE). Third-party notices are in [`THIRD_PARTY.md`](THIRD_PARTY.md).

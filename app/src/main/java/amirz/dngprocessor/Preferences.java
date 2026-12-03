@@ -1,15 +1,24 @@
 package amirz.dngprocessor;
 
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.preference.PreferenceFragment;
+import android.preference.SwitchPreference;
 import android.text.TextUtils;
 
+import amirz.dngprocessor.params.EditSettings;
 import amirz.dngprocessor.scheduler.DngParseService;
 import amirz.dngprocessor.util.LocaleHelper;
 import amirz.dngprocessor.util.NotifHandler;
+import amirz.dngprocessor.util.Path;
 import amirz.dngprocessor.util.Utilities;
 import amirz.library.settings.GlobalPreferences;
 
@@ -137,25 +146,48 @@ public class Preferences extends GlobalPreferences {
     }
 
     public static class Fragment extends PreferenceFragment {
-        private MainActivity mActivity;
+        private static final int REQUEST_IMAGE = 2;
+        private boolean mDeleteConfirmed;
 
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
-            mActivity = (MainActivity) getActivity();
+            Activity activity = getActivity();
 
-            getPreferenceManager().setSharedPreferencesName(mActivity.getPackageName());
+            getPreferenceManager().setSharedPreferencesName(activity.getPackageName());
             addPreferencesFromResource(R.xml.preferences);
 
+            final SwitchPreference delete =
+                    (SwitchPreference) findPreference(getString(R.string.pref_delete_original));
+            delete.setOnPreferenceChangeListener((preference, value) -> {
+                if (!Boolean.TRUE.equals(value) || mDeleteConfirmed) {
+                    return true;
+                }
+                new AlertDialog.Builder(activity)
+                        .setTitle(R.string.delete_confirm_title)
+                        .setMessage(R.string.delete_confirm_body)
+                        .setPositiveButton(R.string.delete_confirm_enable, (dialog, which) -> {
+                            mDeleteConfirmed = true;
+                            delete.setChecked(true);
+                            mDeleteConfirmed = false;
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+                return false;
+            });
+
             findPreference(getString(R.string.pref_manual_select))
-                    .setOnPreferenceClickListener(mActivity::requestImage);
+                    .setOnPreferenceClickListener(p -> {
+                        requestImage();
+                        return false;
+                    });
 
             findPreference(getString(R.string.pref_reprocess))
                     .setOnPreferenceClickListener(p -> {
-                        String uri = Utilities.prefs(mActivity)
-                                .getString(mActivity.getString(R.string.pref_reprocess), "");
+                        String uri = Utilities.prefs(activity)
+                                .getString(activity.getString(R.string.pref_reprocess), "");
                         if (!TextUtils.isEmpty(uri)) {
-                            DngParseService.runForUri(mActivity, Uri.parse(uri));
+                            DngParseService.runForUri(activity, Uri.parse(uri));
                         }
                         return false;
                     });
@@ -163,7 +195,7 @@ public class Preferences extends GlobalPreferences {
             findPreference(getString(R.string.pref_saturation_reset))
                     .setOnPreferenceClickListener(p -> {
                         Preferences pref = global();
-                        pref.reset(Utilities.prefs(mActivity), mActivity.getResources(), ctx -> {
+                        pref.reset(Utilities.prefs(activity), activity.getResources(), ctx -> {
                             ctx.reset(pref.saturationRed);
                             ctx.reset(pref.saturationYellow);
                             ctx.reset(pref.saturationGreen);
@@ -173,21 +205,59 @@ public class Preferences extends GlobalPreferences {
                             ctx.reset(pref.saturationViolet);
                             ctx.reset(pref.saturationMagenta);
                         });
-                        mActivity.recreate();
+                        activity.recreate();
                         return true;
                     });
 
             findPreference(getString(R.string.pref_language))
                     .setOnPreferenceChangeListener((p, value) -> {
-                        LocaleHelper.setLanguage(mActivity, (String) value);
+                        LocaleHelper.setLanguage(activity, (String) value);
                         // Use the application context here: the activity still carries the old locale
                         // until it is recreated.
                         NotifHandler.createChannel(
-                                LocaleHelper.wrap(mActivity.getApplicationContext()));
-                        new Handler(Looper.getMainLooper()).post(mActivity::recreate);
+                                LocaleHelper.wrap(activity.getApplicationContext()));
+                        new Handler(Looper.getMainLooper()).post(activity::recreate);
                         // setLanguage() persists the value; returning false avoids a duplicate write.
                         return false;
                     });
+        }
+
+        private void requestImage() {
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            picker.setType(Path.MIME_RAW);
+            picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            startActivityForResult(picker, REQUEST_IMAGE);
+        }
+
+        @Override
+        public void onActivityResult(int requestCode, int resultCode, Intent data) {
+            super.onActivityResult(requestCode, resultCode, data);
+            if (requestCode != REQUEST_IMAGE || resultCode != Activity.RESULT_OK || data == null) {
+                return;
+            }
+
+            Activity activity = getActivity();
+            ClipData clip = data.getClipData();
+            if (clip != null) {
+                for (int i = 0; i < clip.getItemCount(); i++) {
+                    process(activity, clip.getItemAt(i).getUri());
+                }
+            } else if (data.getData() != null) {
+                process(activity, data.getData());
+            }
+        }
+
+        private void process(Activity activity, Uri uri) {
+            try {
+                activity.getContentResolver().takePersistableUriPermission(uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) {
+                // MediaStore grants may not be persistable; reading still works.
+            }
+            DngParseService.runForUri(activity, uri);
         }
     }
 
@@ -202,6 +272,87 @@ public class Preferences extends GlobalPreferences {
             // A value left over from a different build must not fail a conversion.
             return FilmProfile.Off;
         }
+    }
+
+    /**
+     * Reloads the in-memory preference refs from SharedPreferences. Called before
+     * a preview or a conversion so both read the same values.
+     */
+    public static void reload(Context context) {
+        global().applyAll(Utilities.prefs(context), context.getResources());
+    }
+
+    /**
+     * Snapshot of the user-tunable look currently stored in preferences.
+     */
+    public static EditSettings editSettings() {
+        Preferences pref = global();
+        EditSettings settings = new EditSettings();
+        settings.postProcess = postProcess().ordinal();
+        settings.filmProfile = filmProfile().ordinal();
+        settings.saturationMap[0] = pref.saturationRed.get();
+        settings.saturationMap[1] = pref.saturationYellow.get();
+        settings.saturationMap[2] = pref.saturationGreen.get();
+        settings.saturationMap[3] = pref.saturationCyan.get();
+        settings.saturationMap[4] = pref.saturationBlue.get();
+        settings.saturationMap[5] = pref.saturationIndigo.get();
+        settings.saturationMap[6] = pref.saturationViolet.get();
+        settings.saturationMap[7] = pref.saturationMagenta.get();
+        settings.satLimit = pref.saturationLimit.get();
+        settings.denoiseFactor = pref.noiseReduce.get() ? 100 : 0;
+        settings.lce = pref.lce.get();
+        return settings;
+    }
+
+    /**
+     * The v5 reference look: Natural preset, neutral saturation, default levels.
+     * This is what the embedded upstream renderer produces without adjustments.
+     */
+    public static EditSettings v5Baseline() {
+        EditSettings settings = new EditSettings();
+        settings.postProcess = PostProcessMode.Natural.ordinal();
+        settings.filmProfile = FilmProfile.Off.ordinal();
+        settings.satLimit = 0.95f;
+        settings.denoiseFactor = 100;
+        settings.lce = true;
+        return settings;
+    }
+
+    /**
+     * Persists a look and refreshes the in-memory refs in one step.
+     */
+    public static void saveEditSettings(Context context, EditSettings settings) {
+        PostProcessMode[] modes = PostProcessMode.values();
+        FilmProfile[] films = FilmProfile.values();
+
+        SharedPreferences.Editor editor = Utilities.prefs(context).edit();
+        editor.putString(context.getString(R.string.pref_post_process),
+                modes[Math.max(0, Math.min(modes.length - 1, settings.postProcess))].name());
+        editor.putString(context.getString(R.string.pref_film_profile),
+                films[Math.max(0, Math.min(films.length - 1, settings.filmProfile))].name());
+        editor.putString(context.getString(R.string.pref_saturation_r),
+                Float.toString(settings.saturationMap[0]));
+        editor.putString(context.getString(R.string.pref_saturation_y),
+                Float.toString(settings.saturationMap[1]));
+        editor.putString(context.getString(R.string.pref_saturation_g),
+                Float.toString(settings.saturationMap[2]));
+        editor.putString(context.getString(R.string.pref_saturation_c),
+                Float.toString(settings.saturationMap[3]));
+        editor.putString(context.getString(R.string.pref_saturation_b),
+                Float.toString(settings.saturationMap[4]));
+        editor.putString(context.getString(R.string.pref_saturation_i),
+                Float.toString(settings.saturationMap[5]));
+        editor.putString(context.getString(R.string.pref_saturation_v),
+                Float.toString(settings.saturationMap[6]));
+        editor.putString(context.getString(R.string.pref_saturation_m),
+                Float.toString(settings.saturationMap[7]));
+        editor.putString(context.getString(R.string.pref_saturation_limit),
+                Float.toString(settings.satLimit));
+        editor.putBoolean(context.getString(R.string.pref_noise_reduce),
+                settings.denoiseFactor > 0);
+        editor.putBoolean(context.getString(R.string.pref_lce), settings.lce);
+        editor.apply();
+        reload(context);
     }
 
     /**

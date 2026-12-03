@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 
 import amirz.dngprocessor.R;
+import amirz.dngprocessor.MainActivity;
+import amirz.dngprocessor.scheduler.ConversionStatus;
 
 import static amirz.dngprocessor.util.Utilities.ATLEAST_OREO;
 
@@ -30,7 +32,10 @@ public class NotifHandler {
     }
 
     public static void create(Service service, String name) {
-        PendingIntent pendingIntent = PendingIntent.getActivity(service, 0, new Intent(), 0);
+        ConversionStatus.begin(name);
+        PendingIntent pendingIntent = PendingIntent.getActivity(service, 0,
+                new Intent(service, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), 0);
         if (ATLEAST_OREO) {
             mBuilder = new Notification.Builder(service, CHANNEL);
         } else {
@@ -45,11 +50,13 @@ public class NotifHandler {
     }
 
     public static void progress(Context context, int max, int progress) {
+        ConversionStatus.progress(progress, max);
         Notification notif = mBuilder.setProgress(max, progress, false).build();
         manager(context).notify(FOREGROUND_ID, notif);
     }
 
     public static void done(Service service) {
+        ConversionStatus.finish();
         service.stopForeground(true);
     }
 

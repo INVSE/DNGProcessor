@@ -2,26 +2,113 @@ package amirz.dngprocessor;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
-import android.preference.Preference;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.TypedValue;
+import android.view.MenuItem;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.ProgressBar;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import amirz.dngprocessor.params.EditSettings;
+import amirz.dngprocessor.parser.DngDocument;
+import amirz.dngprocessor.parser.DngParser;
+import amirz.dngprocessor.scheduler.ConversionStatus;
 import amirz.dngprocessor.scheduler.DngParseService;
 import amirz.dngprocessor.scheduler.DngScanJob;
+import amirz.dngprocessor.ui.CompareView;
+import amirz.dngprocessor.ui.PreviewSession;
 import amirz.dngprocessor.util.LocaleHelper;
-import amirz.dngprocessor.util.NotifHandler;
 import amirz.dngprocessor.util.Path;
+import amirz.dngprocessor.util.Utilities;
 
 import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 
+/**
+ * Darkroom: one loaded DNG, a live look preview based on the same v5 output
+ * stage as export, and a split comparison against the v5 reference render.
+ */
 public class MainActivity extends Activity {
-    private static final String TAG = "MainActivity";
-
     private static final int REQUEST_PERMISSIONS = 1;
     private static final int REQUEST_IMAGE = 2;
+
+    private static final int SEEK_STEPS = 200;
+
+    private final Handler mUi = new Handler(Looper.getMainLooper());
+    private final List<Uri> mSelection = new ArrayList<>();
+
+    private PreviewSession mPreview;
+    private EditSettings mSettings;
+    private DngParser.Options mOptions;
+    private Uri mCurrentUri;
+    private boolean mBusy;
+    private boolean mSyncing;
+    private boolean mPermissionRequested;
+    private boolean mPermissionDenied;
+    private Runnable mPendingRender;
+    private int mLocaleGeneration;
+
+    private CompareView mCompare;
+    private View mStatusDot;
+    private TextView mStatusText;
+    private TextView mCompareToggle;
+    private View mEmptyPanel;
+    private TextView mEmptyTitle;
+    private TextView mEmptyBody;
+    private TextView mEmptyWatcher;
+    private TextView mEmptyAction;
+    private View mPreviewLabels;
+    private TextView mHoldButton;
+    private TextView mPreviewBadge;
+    private ProgressBar mPreviewBusy;
+    private TextView mPreviewError;
+    private LinearLayout mFilmStrip;
+    private LinearLayout mModeStrip;
+    private LinearLayout mHueContainer;
+    private Switch mDenoiseSwitch;
+    private Switch mLceSwitch;
+    private TextView mResetLook;
+    private TextView mMetaText;
+    private TextView mProcessButton;
+
+    private final int[] mHueNames = {
+            R.string.hue_red, R.string.hue_yellow, R.string.hue_green,
+            R.string.hue_cyan, R.string.hue_blue, R.string.hue_indigo,
+            R.string.hue_violet, R.string.hue_magenta
+    };
+    private final int[] mHueColors = {
+            0xFFFF5B57, 0xFFE6C84F, 0xFF4FBF6A, 0xFF46BFC4,
+            0xFF4F7FE6, 0xFF7A6BE6, 0xFFA45FE0, 0xFFE05FA8
+    };
+    private final int[] mHueKeys = {
+            R.string.pref_saturation_r, R.string.pref_saturation_y,
+            R.string.pref_saturation_g, R.string.pref_saturation_c,
+            R.string.pref_saturation_b, R.string.pref_saturation_i,
+            R.string.pref_saturation_v, R.string.pref_saturation_m
+    };
+    private final SeekBar[] mHueSeek = new SeekBar[EditSettings.SATURATION_STEPS];
+    private final TextView[] mHueValue = new TextView[EditSettings.SATURATION_STEPS];
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -31,11 +118,469 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Preferences.reload(this);
+        setContentView(R.layout.activity_darkroom);
+        mLocaleGeneration = LocaleHelper.generation();
 
-        if (savedInstanceState == null) {
-            NotifHandler.createChannel(this);
-            tryLoad();
+        bindViews();
+        mSettings = Preferences.editSettings();
+        buildLookControls();
+        syncControls();
+        mPreview = new PreviewSession(this);
+
+        ConversionStatus.setListener(this::updateStatus);
+        updateEmptyState();
+        updateStatus();
+
+        if (hasPermissions()) {
+            DngScanJob.scheduleJob(this);
         }
+
+        if (savedInstanceState != null) {
+            String uri = savedInstanceState.getString("current_uri");
+            ArrayList<String> saved = savedInstanceState.getStringArrayList("selection");
+            if (saved != null) {
+                for (String item : saved) {
+                    mSelection.add(Uri.parse(item));
+                }
+            }
+            if (uri != null) {
+                openPreview(Uri.parse(uri));
+            } else {
+                updateProcessLabel();
+            }
+        } else {
+            updateProcessLabel();
+            handleViewIntent(getIntent());
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleViewIntent(intent);
+    }
+
+    private void handleViewIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) {
+            return;
+        }
+        Uri uri = intent.getData();
+        if (uri == null) {
+            return;
+        }
+        if (!hasPermissions()) {
+            mSelection.clear();
+            updateProcessLabel();
+            updateEmptyState();
+            return;
+        }
+        try {
+            getContentResolver().takePersistableUriPermission(uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (SecurityException ignored) {
+            // A one-shot grant is enough for this session.
+        }
+        mSelection.clear();
+        mSelection.add(uri);
+        updateProcessLabel();
+        openPreview(uri);
+    }
+
+    private void bindViews() {
+        mCompare = findViewById(R.id.compareView);
+        mStatusDot = findViewById(R.id.statusDot);
+        mStatusText = findViewById(R.id.statusText);
+        mCompareToggle = findViewById(R.id.compareToggle);
+        mEmptyPanel = findViewById(R.id.emptyPanel);
+        mEmptyTitle = findViewById(R.id.emptyTitle);
+        mEmptyBody = findViewById(R.id.emptyBody);
+        mEmptyWatcher = findViewById(R.id.emptyWatcher);
+        mEmptyAction = findViewById(R.id.emptyAction);
+        mPreviewLabels = findViewById(R.id.previewLabels);
+        mHoldButton = findViewById(R.id.holdButton);
+        mPreviewBadge = findViewById(R.id.previewBadge);
+        mPreviewBusy = findViewById(R.id.previewBusy);
+        mPreviewError = findViewById(R.id.previewError);
+        mFilmStrip = findViewById(R.id.filmStrip);
+        mModeStrip = findViewById(R.id.modeStrip);
+        mHueContainer = findViewById(R.id.hueContainer);
+        mDenoiseSwitch = findViewById(R.id.denoiseSwitch);
+        mLceSwitch = findViewById(R.id.lceSwitch);
+        mResetLook = findViewById(R.id.resetLook);
+        mMetaText = findViewById(R.id.metaText);
+        mProcessButton = findViewById(R.id.processButton);
+
+        findViewById(R.id.menuButton).setOnClickListener(this::showMenu);
+        mCompareToggle.setOnClickListener(v -> toggleCompare());
+        mEmptyAction.setOnClickListener(v -> onEmptyAction());
+        mProcessButton.setOnClickListener(v -> processSelection());
+        mResetLook.setOnClickListener(v -> resetLook());
+
+        mHoldButton.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    mCompare.setPeekBaseline(true);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    mCompare.setPeekBaseline(false);
+                    return true;
+                default:
+                    return false;
+            }
+        });
+
+        mDenoiseSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (mSyncing) {
+                return;
+            }
+            mSettings.denoiseFactor = checked ? 100 : 0;
+            persistAndRender();
+        });
+        mLceSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (mSyncing) {
+                return;
+            }
+            mSettings.lce = checked;
+            persistAndRender();
+        });
+
+        updateCompareUi();
+    }
+
+    private void buildLookControls() {
+        int[] films = {
+                R.string.film_off, R.string.film_portra,
+                R.string.film_velvia, R.string.film_hp5
+        };
+        for (int i = 0; i < films.length; i++) {
+            TextView chip = makeChip(getString(films[i]), 0);
+            final int index = i;
+            chip.setOnClickListener(v -> {
+                mSettings.filmProfile = index;
+                persistAndRender();
+                updateLookSelection();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(dp(8));
+            mFilmStrip.addView(chip, lp);
+        }
+
+        int[] modes = {R.string.mode_neutral, R.string.mode_natural, R.string.mode_boosted};
+        for (int i = 0; i < modes.length; i++) {
+            TextView chip = makeChip(getString(modes[i]), 0);
+            final int index = i;
+            chip.setGravity(android.view.Gravity.CENTER);
+            chip.setOnClickListener(v -> {
+                mSettings.postProcess = index;
+                persistAndRender();
+                updateLookSelection();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) {
+                lp.setMarginStart(dp(8));
+            }
+            mModeStrip.addView(chip, lp);
+        }
+
+        for (int i = 0; i < EditSettings.SATURATION_STEPS; i++) {
+            final int index = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(1), 0, dp(1));
+
+            View swatch = new View(this);
+            LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams(dp(4), dp(22));
+            swatchLp.setMarginEnd(dp(10));
+            swatch.setBackgroundColor(mHueColors[i]);
+            row.addView(swatch, swatchLp);
+
+            TextView name = new TextView(this);
+            name.setText(mHueNames[i]);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            name.setTextColor(getColor(R.color.text_dim));
+            name.setAllCaps(true);
+            name.setLetterSpacing(0.1f);
+            name.setMaxLines(1);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(dp(84),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            row.addView(name, nameLp);
+
+            SeekBar seek = new SeekBar(this);
+            seek.setMax(SEEK_STEPS);
+            seek.setProgress((int) Math.round(mSettings.saturationMap[i] * 100));
+            seek.setMinimumHeight(dp(34));
+            ColorStateList hue = ColorStateList.valueOf(mHueColors[i]);
+            seek.setProgressTintList(hue);
+            seek.setThumbTintList(hue);
+            LinearLayout.LayoutParams seekLp = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            row.addView(seek, seekLp);
+
+            TextView value = new TextView(this);
+            value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            value.setTypeface(android.graphics.Typeface.MONOSPACE);
+            value.setTextColor(getColor(R.color.text));
+            value.setGravity(android.view.Gravity.END);
+            LinearLayout.LayoutParams valueLp = new LinearLayout.LayoutParams(dp(40),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            row.addView(value, valueLp);
+
+            seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                    float v = progress / 100f;
+                    mSettings.saturationMap[index] = v;
+                    mHueValue[index].setText(String.format(Locale.US, "%.2f", v));
+                    if (fromUser && !mSyncing) {
+                        schedulePreview();
+                    }
+                }
+
+                @Override
+                public void onStartTrackingTouch(SeekBar bar) {
+                }
+
+                @Override
+                public void onStopTrackingTouch(SeekBar bar) {
+                    if (!mSyncing) {
+                        persistAndRender();
+                    }
+                }
+            });
+
+            mHueSeek[i] = seek;
+            mHueValue[i] = value;
+            mHueContainer.addView(row);
+        }
+    }
+
+    private TextView makeChip(String text, int unused) {
+        TextView chip = new TextView(this);
+        chip.setText(text);
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        chip.setAllCaps(true);
+        chip.setLetterSpacing(0.12f);
+        chip.setGravity(android.view.Gravity.CENTER);
+        chip.setTextColor(getResources().getColorStateList(R.color.chip_text));
+        chip.setBackgroundResource(R.drawable.bg_chip);
+        chip.setPadding(dp(14), dp(9), dp(14), dp(9));
+        chip.setClickable(true);
+        chip.setFocusable(true);
+        return chip;
+    }
+
+    private void updateLookSelection() {
+        for (int i = 0; i < mFilmStrip.getChildCount(); i++) {
+            mFilmStrip.getChildAt(i).setSelected(i == mSettings.filmProfile);
+        }
+        for (int i = 0; i < mModeStrip.getChildCount(); i++) {
+            mModeStrip.getChildAt(i).setSelected(i == mSettings.postProcess);
+        }
+    }
+
+    private void syncControls() {
+        mSyncing = true;
+        updateLookSelection();
+        for (int i = 0; i < EditSettings.SATURATION_STEPS; i++) {
+            if (mHueSeek[i] == null) {
+                continue;
+            }
+            float v = mSettings.saturationMap[i];
+            mHueSeek[i].setProgress((int) Math.round(v * 100));
+            mHueValue[i].setText(String.format(Locale.US, "%.2f", v));
+        }
+        mDenoiseSwitch.setChecked(mSettings.denoiseFactor > 0);
+        mLceSwitch.setChecked(mSettings.lce);
+        mSyncing = false;
+    }
+
+    private void schedulePreview() {
+        if (mPendingRender != null) {
+            mUi.removeCallbacks(mPendingRender);
+        }
+        mPendingRender = () -> {
+            mPendingRender = null;
+            if (!mBusy && mCurrentUri != null) {
+                mPreview.update(mSettings);
+            }
+        };
+        mUi.postDelayed(mPendingRender, 16);
+    }
+
+    private void persistAndRender() {
+        Preferences.saveEditSettings(this, mSettings);
+        if (!mBusy && mCurrentUri != null) {
+            mPreview.update(mSettings);
+        }
+    }
+
+    private void resetLook() {
+        mSettings = Preferences.v5Baseline();
+        Preferences.saveEditSettings(this, mSettings);
+        syncControls();
+        if (!mBusy && mCurrentUri != null) {
+            mPreview.update(mSettings);
+        }
+    }
+
+    private void toggleCompare() {
+        boolean enabled = !mCompare.isCompareEnabled();
+        mCompare.setCompareEnabled(enabled);
+        updateCompareUi();
+    }
+
+    private void updateCompareUi() {
+        boolean visible = mCompare.hasImage() && mCompare.isCompareEnabled();
+        mPreviewLabels.setVisibility(visible ? View.VISIBLE : View.GONE);
+        mCompareToggle.setTextColor(getColor(
+                mCompare.isCompareEnabled() ? R.color.accent : R.color.text_dim));
+    }
+
+    private void openPreview(Uri uri) {
+        String name;
+        try {
+            name = Path.getFileFromUri(this, uri);
+        } catch (Exception e) {
+            name = uri.getLastPathSegment();
+        }
+        mCurrentUri = uri;
+        mOptions = DngParser.Options.fromPreferences();
+        mBusy = true;
+        mEmptyPanel.setVisibility(View.GONE);
+        mPreviewError.setVisibility(View.GONE);
+        mPreviewBusy.setVisibility(View.VISIBLE);
+        mHoldButton.setVisibility(View.GONE);
+        mPreviewBadge.setVisibility(View.GONE);
+        mPreviewLabels.setVisibility(View.GONE);
+        setControlsEnabled(false);
+        mProcessButton.setEnabled(false);
+
+        mPreview.open(uri, name, mOptions, mSettings, new PreviewSession.Listener() {
+            @Override
+            public void onPreview(DngDocument document, Bitmap edited, Bitmap baseline) {
+                mBusy = false;
+                mPreviewBusy.setVisibility(View.GONE);
+                mPreviewError.setVisibility(View.GONE);
+                mCompare.setBitmaps(edited, baseline);
+                mCompare.setVisibility(View.VISIBLE);
+                mHoldButton.setVisibility(View.VISIBLE);
+                mPreviewBadge.setVisibility(View.VISIBLE);
+                setControlsEnabled(true);
+                updateCompareUi();
+                float mp = document.cropWidth * document.cropHeight / 1_000_000f;
+                mMetaText.setText(getString(R.string.meta_mp,
+                        document.cropWidth, document.cropHeight, mp));
+                updateProcessLabel();
+            }
+
+            @Override
+            public void onPreviewError(String message) {
+                mBusy = false;
+                mPreviewBusy.setVisibility(View.GONE);
+                mPreviewError.setText(message);
+                mPreviewError.setVisibility(View.VISIBLE);
+                setControlsEnabled(false);
+                mProcessButton.setEnabled(false);
+            }
+        });
+    }
+
+    private void processSelection() {
+        if (mSelection.isEmpty()) {
+            return;
+        }
+        Preferences.saveEditSettings(this, mSettings);
+        for (Uri uri : mSelection) {
+            DngParseService.runForUri(this, uri);
+        }
+        Toast.makeText(this, getString(R.string.toast_queued, mSelection.size()),
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void updateProcessLabel() {
+        int count = mSelection.size();
+        mProcessButton.setText(count > 1
+                ? getString(R.string.action_process_n, count)
+                : getString(R.string.action_process));
+        mProcessButton.setEnabled(count > 0 && !mBusy);
+    }
+
+    private void setControlsEnabled(boolean enabled) {
+        setEnabledRecursive(mFilmStrip, enabled);
+        setEnabledRecursive(mModeStrip, enabled);
+        setEnabledRecursive(mHueContainer, enabled);
+        mDenoiseSwitch.setEnabled(enabled);
+        mLceSwitch.setEnabled(enabled);
+        mResetLook.setEnabled(enabled);
+        mResetLook.setAlpha(enabled ? 1f : 0.4f);
+    }
+
+    private void setEnabledRecursive(View view, boolean enabled) {
+        view.setEnabled(enabled);
+        view.setAlpha(enabled ? 1f : 0.4f);
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                setEnabledRecursive(group.getChildAt(i), enabled);
+            }
+        }
+    }
+
+    private void updateEmptyState() {
+        if (mCurrentUri == null || !hasPermissions()) {
+            setControlsEnabled(false);
+        }
+        if (!hasPermissions()) {
+            mEmptyTitle.setText(R.string.empty_permission_title);
+            mEmptyBody.setText(R.string.empty_permission_body);
+            mEmptyWatcher.setVisibility(View.GONE);
+            mEmptyAction.setText(R.string.action_grant);
+            mEmptyPanel.setVisibility(View.VISIBLE);
+            return;
+        }
+
+        mEmptyTitle.setText(R.string.empty_title);
+        mEmptyBody.setText(R.string.empty_subtitle);
+        mEmptyAction.setText(R.string.action_open);
+        boolean background = Preferences.global().backgroundProcess.get();
+        mEmptyWatcher.setText(background && DngScanJob.isScheduled(this)
+                ? R.string.empty_watcher_on : R.string.empty_watcher_off);
+        mEmptyWatcher.setVisibility(View.VISIBLE);
+        if (mCurrentUri == null) {
+            mEmptyPanel.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void onEmptyAction() {
+        if (!hasPermissions()) {
+            if (mPermissionDenied) {
+                openAppSettings();
+            } else {
+                requestStoragePermission();
+            }
+            return;
+        }
+        openPicker();
+    }
+
+    private void openAppSettings() {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", getPackageName(), null));
+        startActivity(intent);
+    }
+
+    private void requestStoragePermission() {
+        mPermissionRequested = true;
+        requestPermissions(new String[] {Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                REQUEST_PERMISSIONS);
     }
 
     private boolean hasPermissions() {
@@ -43,67 +588,242 @@ public class MainActivity extends Activity {
                 == PERMISSION_GRANTED;
     }
 
-    private void tryLoad() {
-        if (hasPermissions()) {
-            DngScanJob.scheduleJob(this);
-            getFragmentManager().beginTransaction()
-                    .replace(android.R.id.content, new Preferences.Fragment())
-                    .commit();
-        } else {
-            requestPermissions(new String[] {
-                    Manifest.permission.WRITE_EXTERNAL_STORAGE
-            }, REQUEST_PERMISSIONS);
-        }
-    }
-
     @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-
-        switch (requestCode) {
-            case REQUEST_PERMISSIONS:
-                if (grantResults[0] == PERMISSION_GRANTED) {
-                    tryLoad();
-                }
-                break;
+        if (requestCode == REQUEST_PERMISSIONS) {
+            if (grantResults.length > 0 && grantResults[0] == PERMISSION_GRANTED) {
+                mPermissionDenied = false;
+                DngScanJob.scheduleJob(this);
+                updateEmptyState();
+            } else {
+                mPermissionDenied = true;
+                Toast.makeText(this, R.string.toast_permission_denied, Toast.LENGTH_SHORT).show();
+                updateEmptyState();
+                mEmptyAction.setText(R.string.action_settings);
+            }
         }
     }
 
-    public boolean requestImage(Preference preference) {
+    private void openPicker() {
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
         picker.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         picker.setType(Path.MIME_RAW);
         picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         startActivityForResult(picker, REQUEST_IMAGE);
-
-        return false;
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == REQUEST_IMAGE && resultCode == RESULT_OK) {
-            int flags = data.getFlags();
-            ClipData cd = data.getClipData();
-            if (cd == null) {
-                process(data.getData(), flags);
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_IMAGE || resultCode != RESULT_OK || data == null) {
+            return;
+        }
+
+        List<Uri> uris = new ArrayList<>();
+        ClipData clip = data.getClipData();
+        if (clip != null) {
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                uris.add(clip.getItemAt(i).getUri());
+            }
+        } else if (data.getData() != null) {
+            uris.add(data.getData());
+        }
+        if (uris.isEmpty()) {
+            return;
+        }
+
+        for (Uri uri : uris) {
+            try {
+                getContentResolver().takePersistableUriPermission(uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) {
+                // MediaStore grants may not be persistable; reading still works.
+            }
+        }
+
+        mSelection.clear();
+        mSelection.addAll(uris);
+        updateProcessLabel();
+        openPreview(uris.get(0));
+    }
+
+    private void showMenu(View anchor) {
+        PopupMenu menu = new PopupMenu(this, anchor);
+        menu.getMenu().add(0, 1, 0, R.string.action_settings);
+        menu.getMenu().add(0, 2, 1, R.string.menu_queue);
+        menu.getMenu().add(0, 3, 2, R.string.menu_reprocess);
+        menu.getMenu().add(0, 4, 3, R.string.menu_about);
+        menu.setOnMenuItemClickListener(this::onMenuItem);
+        menu.show();
+    }
+
+    private boolean onMenuItem(MenuItem item) {
+        switch (item.getItemId()) {
+            case 1:
+                startActivity(new Intent(this, SettingsActivity.class));
+                return true;
+            case 2:
+                showQueue();
+                return true;
+            case 3:
+                reprocessLast();
+                return true;
+            case 4:
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.about_title)
+                        .setMessage(R.string.about_body)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show();
+                return true;
+        }
+        return false;
+    }
+
+    private void showQueue() {
+        List<ConversionStatus.Entry> entries = ConversionStatus.entries();
+        if (entries.isEmpty()) {
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.queue_title)
+                    .setMessage(R.string.queue_empty)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+            return;
+        }
+
+        StringBuilder text = new StringBuilder();
+        for (ConversionStatus.Entry entry : entries) {
+            text.append(entry.name)
+                    .append("  ·  ")
+                    .append(stateLabel(entry.state));
+            if (entry.state == ConversionStatus.State.WORKING && entry.max > 0) {
+                text.append("  ").append(entry.step).append("/").append(entry.max);
+            }
+            if (entry.message != null) {
+                text.append('\n').append(entry.message);
+            }
+            text.append('\n');
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.queue_title)
+                .setMessage(text.toString().trim())
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private String stateLabel(ConversionStatus.State state) {
+        switch (state) {
+            case WORKING:
+                return getString(R.string.queue_state_working);
+            case DONE:
+                return getString(R.string.queue_state_done);
+            case ERROR:
+                return getString(R.string.queue_state_error);
+            default:
+                return getString(R.string.queue_state_waiting);
+        }
+    }
+
+    private void reprocessLast() {
+        String uri = Utilities.prefs(this).getString(
+                getString(R.string.pref_reprocess), "");
+        if (uri == null || uri.isEmpty()) {
+            Toast.makeText(this, R.string.toast_no_recent, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Uri parsed = Uri.parse(uri);
+        mSelection.clear();
+        mSelection.add(parsed);
+        updateProcessLabel();
+        openPreview(parsed);
+    }
+
+    private void updateStatus() {
+        ConversionStatus.Entry current = ConversionStatus.current();
+        if (current != null) {
+            setStatus(R.string.status_processing, R.color.warn);
+            return;
+        }
+
+        if (!hasPermissions()) {
+            setStatus(R.string.status_setup, R.color.err);
+            return;
+        }
+
+        boolean watching = Preferences.global().backgroundProcess.get()
+                && DngScanJob.isScheduled(this);
+        if (watching) {
+            setStatus(R.string.status_watching, R.color.ok);
+        } else {
+            setStatus(R.string.status_idle, R.color.text_faint);
+        }
+    }
+
+    private void setStatus(int textRes, int colorRes) {
+        mStatusText.setText(textRes);
+        mStatusDot.setBackgroundTintList(ColorStateList.valueOf(getColor(colorRes)));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (mLocaleGeneration != LocaleHelper.generation()) {
+            mLocaleGeneration = LocaleHelper.generation();
+            recreate();
+            return;
+        }
+        Preferences.reload(this);
+        mSettings = Preferences.editSettings();
+        syncControls();
+        updateEmptyState();
+        updateStatus();
+
+        if (mCurrentUri != null && !mBusy) {
+            DngParser.Options options = DngParser.Options.fromPreferences();
+            boolean parseChanged = mOptions != null
+                    && (mOptions.forwardMatrix != options.forwardMatrix
+                    || mOptions.gainMap != options.gainMap);
+            if (parseChanged) {
+                openPreview(mCurrentUri);
             } else {
-                for (int i = 0; i < cd.getItemCount(); i++) {
-                    process(cd.getItemAt(i).getUri(), flags);
-                }
+                mPreview.update(mSettings);
             }
         }
     }
 
     @Override
-    public void recreate() {
-        finish();
-        startActivity(getIntent());
+    protected void onPause() {
+        super.onPause();
+        if (mPendingRender != null) {
+            mUi.removeCallbacks(mPendingRender);
+            mPendingRender = null;
+        }
     }
 
-    private void process(Uri uri, int flags) {
-        getContentResolver().takePersistableUriPermission(uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        DngParseService.runForUri(this, uri);
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        ConversionStatus.setListener(null);
+        mPreview.close();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (mCurrentUri != null) {
+            outState.putString("current_uri", mCurrentUri.toString());
+        }
+        ArrayList<String> selection = new ArrayList<>();
+        for (Uri uri : mSelection) {
+            selection.add(uri.toString());
+        }
+        outState.putStringArrayList("selection", selection);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }

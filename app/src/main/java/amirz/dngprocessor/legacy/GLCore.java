@@ -12,7 +12,6 @@ import static amirz.dngprocessor.legacy.Constants.BLOCK_HEIGHT;
 import static android.opengl.GLES20.*;
 
 public class GLCore extends GLCoreBase {
-    private final Bitmap mOut;
     private final int mOutWidth, mOutHeight;
     private final IntBuffer mBlockBuffer;
     private final IntBuffer mOutBuffer;
@@ -20,7 +19,6 @@ public class GLCore extends GLCoreBase {
     public GLCore(Bitmap out) {
         super(out.getWidth(), BLOCK_HEIGHT);
 
-        mOut = out;
         mOutWidth = out.getWidth();
         mOutHeight = out.getHeight();
 
@@ -28,8 +26,23 @@ public class GLCore extends GLCoreBase {
         mOutBuffer = IntBuffer.allocate(mOutWidth * mOutHeight);
     }
 
-    public void intermediateToOutput() {
+    /**
+     * Renders the cached intermediate into {@code out}. The bitmap dimensions
+     * must match the dimensions this core was created with; the darkroom uses
+     * this to reuse one GL pipeline for repeated look previews.
+     */
+    public void intermediateToOutput(Bitmap out) {
+        if (out.getWidth() != mOutWidth || out.getHeight() != mOutHeight) {
+            throw new IllegalArgumentException("Output bitmap is "
+                    + out.getWidth() + "x" + out.getHeight() + ", expected "
+                    + mOutWidth + "x" + mOutHeight);
+        }
+
         GLProgram program = (GLProgram) getProgram();
+
+        // The same core now renders the edited look and the v5 reference in a
+        // row, so both buffers must start clean on every pass.
+        mOutBuffer.clear();
 
         BlockDivider divider = new BlockDivider(mOutHeight, BLOCK_HEIGHT);
         int[] row = new int[2];
@@ -37,7 +50,7 @@ public class GLCore extends GLCoreBase {
             int y = row[0];
             int height = row[1];
             program.intermediateToOutput(mOutWidth, y, height);
-            mBlockBuffer.position(0);
+            mBlockBuffer.clear();
             glReadPixels(0, 0, mOutWidth, height, GL_RGBA, GL_UNSIGNED_BYTE, mBlockBuffer);
             if (height < BLOCK_HEIGHT) {
                 // This can only happen once
@@ -50,7 +63,7 @@ public class GLCore extends GLCoreBase {
         }
 
         mOutBuffer.position(0);
-        mOut.copyPixelsFromBuffer(mOutBuffer);
+        out.copyPixelsFromBuffer(mOutBuffer);
     }
 
     @Override

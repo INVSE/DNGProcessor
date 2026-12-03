@@ -46,6 +46,10 @@ public class DngParser {
         mFile = file;
     }
 
+    public static DngDocument parse(Context context, Uri uri, String file, Options options) {
+        return new DngParser(context, uri, file).parseDocument(options);
+    }
+
     private TIFFTag getTag(SparseArray<TIFFTag> tags, int id) {
         return tags.get(id, TIFFTag.exceptionWrapper(id));
     }
@@ -229,12 +233,30 @@ public class DngParser {
                 bitsPerSample, linearizationTable);
     }
 
-    public void run() {
-        NotifHandler.progress(mContext, 1, 0);
+    public static final class Options {
+        public final boolean forwardMatrix;
+        public final boolean gainMap;
 
-        Preferences pref = Preferences.global();
+        public Options(boolean forwardMatrix, boolean gainMap) {
+            this.forwardMatrix = forwardMatrix;
+            this.gainMap = gainMap;
+        }
 
+        public static Options fromPreferences() {
+            Preferences pref = Preferences.global();
+            return new Options(pref.forwardMatrix.get(), pref.gainMap.get());
+        }
+    }
+
+    /**
+     * Parses the DNG into a reusable document. No GL work and no notification
+     * updates happen here, so the darkroom can call this on its preview thread.
+     */
+    public DngDocument parseDocument(Options options) {
         ByteReader.ReaderWithExif reader = ByteReader.fromUri(mContext, mUri);
+        if (reader == null) {
+            throw new ParseException("Could not read " + mFile);
+        }
         Log.e(TAG, "Starting processing of " + mFile + " (" + mUri.getPath() + ") size " +
                 reader.length);
 
@@ -377,7 +399,7 @@ public class DngParser {
             // A single-illuminant profile is valid; reuse the first matrix.
             sensor.colorMatrix2 = Arrays.copyOf(sensor.colorMatrix1, 9);
         }
-        if (pref.forwardMatrix.get()) {
+        if (options.forwardMatrix) {
             TIFFTag fm1 = tags.get(TIFF.TAG_ForwardMatrix1);
             TIFFTag fm2 = tags.get(TIFF.TAG_ForwardMatrix2);
             if (fm1 != null && fm2 != null) {
@@ -444,62 +466,51 @@ public class DngParser {
                 sensor.inputWidth, sensor.inputHeight);
         sensor.outputOffsetX = crop[0];
         sensor.outputOffsetY = crop[1];
-        Bitmap argbOutput = Bitmap.createBitmap(crop[2], crop[3], Bitmap.Config.ARGB_8888);
+        applyOpcodeLists(tags, rawImageInput, sensor, options.gainMap);
 
-        applyOpcodeLists(tags, rawImageInput, sensor, pref.gainMap.get());
-
-        ProcessParams process = new ProcessParams();
-        process.saturationMap = new float[] {
-                pref.saturationRed.get(),
-                pref.saturationYellow.get(),
-                pref.saturationGreen.get(),
-                pref.saturationCyan.get(),
-                pref.saturationBlue.get(),
-                pref.saturationIndigo.get(),
-                pref.saturationViolet.get(),
-                pref.saturationMagenta.get()
-        };
-        process.satLimit = pref.saturationLimit.get();
-        process.denoiseFactor = pref.noiseReduce.get() ? 100 : 0;
-        process.lce = pref.lce.get();
-        process.filmProfile = Preferences.filmProfile().ordinal();
-
-        // Override sensor and process settings with model specific ones
+        // Sensor-only model corrections. Process corrections depend on the look
+        // and are applied by DngDocument.buildProcess() for every render.
         TIFFTag modelTag = tags.get(TIFF.TAG_Model);
         DeviceMap.Device device = DeviceMap.get(modelTag == null ? "" : modelTag.toString());
         device.sensorCorrection(tags, sensor);
-        device.processCorrection(tags, process);
 
         if (sensor.calibrationTransform1 == null || sensor.calibrationTransform2 == null) {
             sensor.calibrationTransform1 = DIAGONAL;
             sensor.calibrationTransform2 = DIAGONAL;
         }
 
-        final int[] steps = { 0 };
+        amirz.dngprocessor.legacy.params.SensorParams legacySensor =
+                toLegacySensor(sensor, legacyNeutral);
+
         // The TIFF tags and the raw samples are now copied out of the file buffer. Drop the
         // full DNG byte[] before the GL pipeline allocates textures for a large image.
         wrap = null;
         reader.releaseBuffer();
 
+        return new DngDocument(legacySensor, rawImageInput, tags, reader, device,
+                crop[2], crop[3], mFile, mUri);
+    }
+
+    public void run() {
+        NotifHandler.progress(mContext, 1, 0);
+
+        Preferences pref = Preferences.global();
+        DngDocument doc = parseDocument(Options.fromPreferences());
+        Bitmap argbOutput = Bitmap.createBitmap(doc.cropWidth, doc.cropHeight,
+                Bitmap.Config.ARGB_8888);
+
+        final int[] steps = { 4 };
+        NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 0);
+
         // The upstream v5 release is the only image path in this build. It renders CFA DNGs
         // into the ARGB bitmap with the original 2019 shaders and tone map.
         amirz.dngprocessor.legacy.Shaders.load(mContext);
-        amirz.dngprocessor.legacy.params.SensorParams legacySensor =
-                toLegacySensor(sensor, legacyNeutral);
         amirz.dngprocessor.legacy.params.ProcessParams legacyProcess =
-                amirz.dngprocessor.legacy.params.ProcessParams.getPreset(
-                        Preferences.postProcess());
-        legacyProcess.saturationMap = process.saturationMap;
-        legacyProcess.satLimit = process.satLimit;
-        legacyProcess.denoiseFactor = process.denoiseFactor;
-        legacyProcess.lce = process.lce;
-        legacyProcess.filmProfile = process.filmProfile;
+                doc.buildProcess(Preferences.editSettings());
 
-        steps[0] = 4;
-        NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 0);
         try (amirz.dngprocessor.legacy.RawConverter converter =
                      new amirz.dngprocessor.legacy.RawConverter(
-                             legacySensor, legacyProcess, rawImageInput, argbOutput)) {
+                             doc.sensor, legacyProcess, doc.raw, argbOutput)) {
             converter.sensorToIntermediate();
             NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 1);
             converter.analyzeIntermediate();
@@ -512,7 +523,7 @@ public class DngParser {
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_SAVE);
         String filmTag = pref.filmSuffix.get()
-                ? Preferences.filmFileTag(process.filmProfile)
+                ? Preferences.filmFileTag(legacyProcess.filmProfile)
                 : "";
         String savePath = Path.processedPath(pref.savePath.get(), mFile, filmTag);
         File finalFile = new File(savePath);
@@ -527,7 +538,7 @@ public class DngParser {
             }
 
             NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_META);
-            writeExif(reader, tags, tempJpeg);
+            writeExif(doc.reader, doc.tags, tempJpeg);
 
             try {
                 AtomicFile.write(finalFile, pref.durableWrite.get(), out -> copy(tempJpeg, out));

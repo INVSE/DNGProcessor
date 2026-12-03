@@ -16,9 +16,39 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 
 ### Added
 
+- **Darkroom screen.** The app now opens into a single darkroom instead of a settings list: the
+  loaded DNG is rendered through the v5 output stage at screen resolution, with film-stock chips,
+  Natural/Boosted, eight per-hue saturation sliders and noise/LCE switches. Look changes re-render
+  only the v5 output stage from a cached intermediate; a look change takes 40–80 ms on the test
+  emulator, while the first preview of a 12 MP DNG takes a few seconds.
+- **Live A/B against v5.** The preview is split between the v5 reference (Natural preset, neutral
+  saturation, film off) and the current look. Drag the orange divider, use **A/B** to toggle the
+  split, or hold **Hold for V5** to see the reference full-frame. The reference and the edit come
+  from the same embedded v5 shaders, not a separate approximation.
+- **Batch selection and queue.** The picker accepts several DNGs; **Process** applies the current
+  look to all of them. The overflow menu shows the in-session queue with per-file state and error
+  text.
+- **First-run explanation.** Storage access is requested from the empty state with a short
+  explanation instead of a bare system dialog at launch. Opening a DNG from a file manager is
+  supported through `ACTION_VIEW`.
+- **Delete-original confirmation.** Enabling **Delete original** now warns that successfully
+  processed DNGs will be removed and requires confirmation.
 - **Settings → Pipeline → Film name in file name**: when enabled and a film profile is selected,
   the output JPEG gets the stock tag before the extension, e.g.
   `IMG_0001_DNGP_Portra400.jpg`. The tag comes from the applied profile, so **Off** adds nothing.
+
+### Changed
+
+- `MainActivity` is the darkroom; advanced options moved to `SettingsActivity` with a dark Material
+  theme. The old settings-first launch, its light `Theme.Material.Settings` chrome and the
+  `MainActivity.recreate()` finish/start workaround are gone.
+- `DngParser` is split into `parseDocument()` and the export renderer. `DngDocument` keeps the raw
+  samples, sensor parameters and TIFF tags, so the preview and the export share one parse path and
+  one set of device corrections.
+- The v5 output shader takes a `renderScale` uniform. Export passes `1,1` and keeps the original
+  integer sampling path; the preview samples the cached intermediate at screen resolution. The
+  export remains pixel-identical to the pre-preview build on the same DNG (mean absolute difference
+  0, max 0).
 
 ### Removed
 

@@ -5,7 +5,7 @@ This document describes the current code structure and the path a file takes fro
 ## High-level flow
 
 ```
-BootReceiver / MainActivity
+BootReceiver / MainActivity (darkroom)
         │
         ▼
 DngScanJob (JobScheduler, content trigger on MediaStore.Images)
@@ -14,7 +14,7 @@ DngScanJob (JobScheduler, content trigger on MediaStore.Images)
 DngParseService (foreground IntentService, one job at a time)
         │
         ▼
-DngParser ── TIFF/DNG tags ──► SensorParams + ProcessParams
+DngParser.parseDocument ── TIFF/DNG tags ──► DngDocument
         │
         ├─ CFA ──────────────► legacy v5 renderer (2019 shaders)
         └─ LinearRaw ────────► rejected
@@ -23,6 +23,10 @@ DngParser ── TIFF/DNG tags ──► SensorParams + ProcessParams
 Bitmap → JPEG q95 → EXIF copy → MediaScanner
 ```
 
+The darkroom is an independent consumer of the same `DngDocument`: it decodes the file once, runs
+the v5 demosaic/analysis/blur stages into a cached intermediate, and re-renders only the output stage
+for look changes. The service and the preview never share a GL context.
+
 The original RAW is not modified unless **Delete original** is enabled. The output folder defaults to
 `DCIM/Processed` and is configurable.
 
@@ -30,12 +34,17 @@ The original RAW is not modified unless **Delete original** is enabled. The outp
 
 | Component | Responsibility |
 |---|---|
+| `MainActivity` | Darkroom: preview, A/B compare, look controls, batch selection, queue dialog. |
+| `SettingsActivity` | Hosts the preference fragment in the dark settings theme. |
+| `ui/PreviewSession` | Owns the preview `HandlerThread`, the parsed `DngDocument` and its GL context; renders the edited and v5-reference bitmaps. |
+| `ui/CompareView` | Draws the fit-centre preview with a draggable split and a full-frame reference peek. |
 | `scheduler/BootReceiver` | Re-arms the scan job after boot. |
 | `scheduler/DngScanJob` | Receives MediaStore changes, filters DNG candidates, starts the service. |
 | `scheduler/DngParseService` | Single-threaded conversion worker with a foreground notification. |
 | `parser/ByteReader` | Reads the content URI into memory and builds an `ExifInterface`. |
 | `parser/TagParser`, `parser/TIFF`, `parser/TIFFTag` | Minimal TIFF/IFD reader. |
-| `parser/DngParser` | Extracts sensor metadata, device overrides, runs the pipeline, writes JPEG/EXIF. |
+| `parser/DngParser` | Extracts sensor metadata and device overrides (`parseDocument`), renders the export, writes JPEG/EXIF. |
+| `parser/DngDocument` | Parsed raw samples, sensor parameters, TIFF tags and the device profile shared by export and preview; builds the v5 process parameters. |
 | `parser/OpcodeList` | Parses DNG opcode lists 1-3 (big-endian container) and applies gain, vignette, bad-pixel, line and table opcodes to the decoded samples. |
 | `parser/LosslessJpeg` | Decodes SOF3 lossless JPEG blocks for `Compression = 7` DNGs. |
 | `parser/UncompressedReader` | Expands uncompressed CFA strips (8/10/12/14/16-bit, packed as in TIFF 6.0) into the 16-bit pipeline buffer. |
@@ -67,6 +76,31 @@ file-name tag (`_Portra400`, `_Velvia50`, `_HP5Plus`) is derived from the applie
 The 2021 `StagePipeline` (`pipeline/`, `gl/`, `colorspace/`, `math/`, its shaders and
 `util/ShaderLoader`) was removed. It produced a noticeably flatter, brighter image than v5 and had no
 renderer-independent use.
+
+## Darkroom preview
+
+`PreviewSession` parses the URI into a `DngDocument` on a `HandlerThread` named `dng-darkroom`. It
+creates a preview bitmap whose long edge is clamped to 1440–2048 px, then runs the normal v5
+`RawConverter` stages. Demosaic, analysis and blur are cached in the GL intermediate; every look
+change calls `RawConverter.renderOutput()` with new `ProcessParams` and reads the result into the
+preview bitmap. The saturation and histogram textures are reused/deleted between passes, so a
+slider drag does not leak GPU textures.
+
+The output shader has a `renderScale` uniform. Export passes `1,1` and keeps the original integer
+`gl_FragCoord + outOffset` path; the preview passes `cropSize / previewSize` and samples the cached
+intermediate at screen resolution. The preview is therefore a look preview: per-pixel tone,
+saturation and film color are representative, but grain-level denoise and sharpening are sampled at
+reduced resolution. Export remains full-resolution and is pixel-identical to the pre-preview build
+on the same DNG.
+
+The v5 reference bitmap in the compare view is rendered from the same document with
+`Preferences.v5Baseline()`: Natural preset, neutral saturation, saturation limit 0.95, denoise on,
+LCE on, film off. Device-specific saturation corrections are still applied, because they are part
+of v5's rendering for that device.
+
+While a document is open, the preview holds full-resolution FP16 intermediates in addition to the
+preview bitmaps; this is why the app keeps `largeHeap`. Closing or replacing the document releases
+the converter and drops the raw sample array.
 
 ## DNG coverage
 
@@ -101,7 +135,9 @@ files.
 
 - `DngScanJob.onStartJob` runs on the JobScheduler thread and starts `DngParseService`.
 - `DngParseService` is an `IntentService`, so conversions are serialised on one worker thread.
-- The GL context is owned by `GLCore` and reused across images.
+- The export GL context is owned by `GLCore` for the duration of one conversion.
+- The darkroom GL context is owned by `PreviewSession` and lives on its own `HandlerThread`; close
+  and document switches are posted to that thread, so no GL call runs on the UI thread.
 - A foreground notification reports progress; the notification channel is created by `MainActivity`.
 - The app declares `largeHeap` because the pipeline holds several full-resolution FP16 textures.
 

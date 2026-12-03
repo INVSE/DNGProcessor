@@ -35,6 +35,8 @@ public class GLProgram extends GLProgramBase {
     private final int[] fbo = new int[1];
     private int inWidth, inHeight, cfaPattern;
     private GLTex mSensorUI, mGainMap, mSensor, mSensorG, mIntermediate, mBlurred;
+    private GLTex mHistTex, mSaturationTex;
+    private boolean mOutputTexturesReady;
     private float[] sigma;
     private float[] hist;
 
@@ -241,7 +243,8 @@ public class GLProgram extends GLProgramBase {
         temp.delete();
     }
 
-    public void prepareForOutput(float histFactor, float satLimit) {
+    public void prepareForOutput(float histFactor, float satLimit,
+                                 float renderScaleX, float renderScaleY) {
         // Now switch to the last program
         useProgram(mProgramIntermediateToSRGB);
 
@@ -249,9 +252,14 @@ public class GLProgram extends GLProgramBase {
 
         // Load intermediate buffers as textures
         mIntermediate.bind(GL_TEXTURE0);
-        glGenerateMipmap(GL_TEXTURE_2D);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST_MIPMAP_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+        if (!mOutputTexturesReady) {
+            // The intermediate does not change between look previews, so the
+            // mip chain only has to be generated once per opened document.
+            glGenerateMipmap(GL_TEXTURE_2D);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+            mOutputTexturesReady = true;
+        }
         seti("intermediateBuffer", 0);
 
         seti("intermediateWidth", inWidth);
@@ -261,9 +269,11 @@ public class GLProgram extends GLProgramBase {
         seti("blurred", 2);
         mBlurred.bind(GL_TEXTURE2);
 
-        GLTex histTex = new GLTex(hist.length, 1, 1, GLTex.Format.Float16,
-                FloatBuffer.wrap(hist), GL_LINEAR, GL_CLAMP_TO_EDGE);
-        histTex.bind(GL_TEXTURE4);
+        if (mHistTex == null) {
+            mHistTex = new GLTex(hist.length, 1, 1, GLTex.Format.Float16,
+                    FloatBuffer.wrap(hist), GL_LINEAR, GL_CLAMP_TO_EDGE);
+        }
+        mHistTex.bind(GL_TEXTURE4);
         seti("hist", 4);
 
         Log.d(TAG, "Hist factor " + histFactor);
@@ -271,6 +281,7 @@ public class GLProgram extends GLProgramBase {
 
         Log.d(TAG, "Saturation limit " + satLimit);
         setf("satLimit", satLimit);
+        setf("renderScale", renderScaleX, renderScaleY);
     }
 
     public void setLCE(boolean lce) {
@@ -303,9 +314,14 @@ public class GLProgram extends GLProgramBase {
         System.arraycopy(saturation, 0, sat, 0, saturation.length);
         sat[saturation.length] = saturation[0];
 
-        GLTex satTex = new GLTex(sat.length, 1, 1, GLTex.Format.Float16,
+        // A look change replaces this tiny texture; delete the old one or a
+        // slider drag would leak one texture per frame.
+        if (mSaturationTex != null) {
+            mSaturationTex.delete();
+        }
+        mSaturationTex = new GLTex(sat.length, 1, 1, GLTex.Format.Float16,
                 FloatBuffer.wrap(sat), GL_LINEAR, GL_CLAMP_TO_EDGE);
-        satTex.bind(GL_TEXTURE6);
+        mSaturationTex.bind(GL_TEXTURE6);
         seti("saturation", 6);
     }
 

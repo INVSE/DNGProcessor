@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#fff5f5f5</color>
-    <color name="colorPrimaryDark">#ffe0e0e0</color>
-    <color name="colorAccent">#ff4285f4</color>
+    <!-- Darkroom chrome: near-black surfaces, thin dividers, one orange accent. -->
+    <color name="bg">#0B0C0D</color>
+    <color name="panel">#141518</color>
+    <color name="panel_raised">#1B1D20</color>
+    <color name="panel_pressed">#23262A</color>
+    <color name="line">#2A2D31</color>
+    <color name="text">#E8E9EA</color>
+    <color name="text_dim">#9EA1A6</color>
+    <color name="text_faint">#6B6E73</color>
+    <color name="accent">#FF6A00</color>
+    <color name="accent_dark">#B34700</color>
+    <color name="accent_soft">#2A1708</color>
+    <color name="ok">#3FCB74</color>
+    <color name="warn">#E6B450</color>
+    <color name="err">#E5534B</color>
+    <color name="black">#000000</color>
 </resources>

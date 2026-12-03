@@ -26,6 +26,19 @@ public class DngScanJob extends JobService {
 
     private static JobInfo sJobInfo;
 
+    public static boolean isScheduled(Context context) {
+        JobScheduler js = context.getSystemService(JobScheduler.class);
+        if (js == null) {
+            return false;
+        }
+        for (JobInfo info : js.getAllPendingJobs()) {
+            if (info.getId() == SCAN_DNG_JOB) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void scheduleJob(Context context) {
         JobScheduler js = context.getSystemService(JobScheduler.class);
         if (js != null) {

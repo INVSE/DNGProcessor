@@ -113,3 +113,42 @@ deterministic for identical input.
 Note for emulators: a software GL implementation may return a black image even though every shader
 compiles and every stage runs. Use a hardware-accelerated emulator (`-gpu host`) when validating image
 content; a black JPEG from `-gpu swiftshader_indirect` is an emulator limitation, not a parser result.
+
+## Darkroom preview and A/B
+
+Use a hardware-accelerated emulator or a physical device. The preview thread logs its timings under
+the `PreviewSession` tag.
+
+1. Install and open a DNG:
+
+   ```bash
+   adb install -r -g app/build/outputs/apk/debug/DNGProcessor-debug.apk
+   adb shell am start -a android.intent.action.VIEW \
+     -d content://media/external/images/media/<id> -t image/x-adobe-dng -f 1 \
+     -n amirz.dngprocessor/.MainActivity
+   ```
+
+2. Wait for `PreviewSession: first preview in … ms`. On a 12 MP DNG the first preview takes a few
+   seconds (decode dominates); later look renders should log `look render in … ms` in the 40–80 ms
+   range on the test emulator.
+3. Drag the orange divider. The left side is the v5 reference; the right side is the current look.
+   With default settings the two halves must be indistinguishable except for the divider.
+4. Select **HP5 Plus**. The right half turns black and white while the left stays colour. Select
+   **Off** again and confirm the seam disappears.
+5. Drag **Red** to `2.00`. The right half warms up; the persisted value can be checked with
+   `run-as amirz.dngprocessor cat shared_prefs/amirz.dngprocessor.xml`.
+6. Press **Process**. `DngParseService` logs the four v5 steps and writes
+   `DCIM/Processed/<name>.jpg`. The notification and the top status show the conversion.
+
+### Export parity
+
+The preview changed the renderer plumbing, so the export needs a pixel check against a build without
+it:
+
+1. Build the `dev` commit before the darkroom work and install it. Reset the app data so the look is
+   the default Natural/Off.
+2. Convert the same DNG (`run-as … am start-foreground-service`, as above) and pull the JPEG.
+3. Install the darkroom build, reset the look to Off/Natural, convert again, pull.
+4. Compare decoded pixels, not file hashes: EXIF rational offsets and thumbnail data can differ
+   between runs, while the scan data must be identical. A small Java `ImageIO` comparison is enough;
+   the expected result is `changed=0 maxdiff=0`.

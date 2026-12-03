@@ -121,6 +121,9 @@ public class RawConverter implements AutoCloseable {
 
     private int outWidth;
     private int outHeight;
+    private int renderWidth;
+    private int renderHeight;
+    private final Bitmap mDefaultOut;
     private SensorParams sensor;
     private ProcessParams process;
     private float[] XYZtoProPhoto;
@@ -158,6 +161,9 @@ public class RawConverter implements AutoCloseable {
 
         outWidth = argbOutput.getWidth();
         outHeight = argbOutput.getHeight();
+        renderWidth = outWidth;
+        renderHeight = outHeight;
+        mDefaultOut = argbOutput;
         if (outWidth + sensor.outputOffsetX > sensor.inputWidth || outHeight + sensor.outputOffsetY > sensor.inputHeight) {
             throw new IllegalArgumentException("Raw image with dimensions (w=" + sensor.inputWidth +
                     ", h=" + sensor.inputHeight + "), cannot converted into sRGB image with dimensions (w="
@@ -302,9 +308,22 @@ public class RawConverter implements AutoCloseable {
         square.sensorToIntermediate();
     }
 
+    /**
+     * Sets the full-resolution dimensions the output stage samples from. The
+     * output bitmap can be smaller; the shader scales its sampling coordinates
+     * by renderWidth / bitmapWidth. Export uses the same values as the bitmap.
+     */
+    public void setRenderSize(int width, int height) {
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("Invalid render size " + width + "x" + height);
+        }
+        renderWidth = width;
+        renderHeight = height;
+    }
+
     public void analyzeIntermediate() {
         square.setOutOffset(sensor.outputOffsetX, sensor.outputOffsetY);
-        square.analyzeIntermediate(outWidth, outHeight, 32);
+        square.analyzeIntermediate(renderWidth, renderHeight, 32);
     }
 
     public void blurIntermediate() {
@@ -312,7 +331,19 @@ public class RawConverter implements AutoCloseable {
     }
 
     public void intermediateToOutput() {
-        square.prepareForOutput(process.histFactor, process.satLimit);
+        renderOutput(process, mDefaultOut);
+    }
+
+    /**
+     * Re-runs the v5 output stage into {@code out}. The expensive demosaic,
+     * analysis and blur passes stay cached in the intermediate texture.
+     */
+    public void renderOutput(ProcessParams process, Bitmap out) {
+        this.process = process;
+        float scaleX = renderWidth / (float) out.getWidth();
+        float scaleY = renderHeight / (float) out.getHeight();
+
+        square.prepareForOutput(process.histFactor, process.satLimit, scaleX, scaleY);
         square.setf("noiseProfile", sensor.noiseProfile[2], sensor.noiseProfile[3]);
         square.setLCE(process.lce);
         square.setToneMapCoeffs(CUSTOM_ACR3_TONEMAP_CURVE_COEFFS);
@@ -323,7 +354,7 @@ public class RawConverter implements AutoCloseable {
         square.setFilmProfile(process.filmProfile);
         square.setOutOffset(sensor.outputOffsetX, sensor.outputOffsetY);
 
-        core.intermediateToOutput();
+        core.intermediateToOutput(out);
     }
 
     @Override
