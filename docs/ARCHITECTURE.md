@@ -110,12 +110,14 @@ not listed.
 
 ## Output
 
-`DngParser` writes a JPEG at quality 95 through `util/AtomicFile`: the bitmap is encoded into a
-temporary file in the output directory and renamed over the final path only after the encoder returns
-true. A failed encode or write deletes the temporary file and throws, so the final path never contains a
-partial JPEG. After the rename, `DngParser` copies a small set of EXIF fields (orientation, date/time,
-make/model, software, resolution), optionally writes focal length/aperture/exposure/ISO, and asks
-MediaStore to index the final file. Output naming is handled by `util/Path`.
+`DngParser` encodes the bitmap at quality 95 into a private cache JPEG first, writes EXIF there, and
+then copies the finished file to the output path through `util/AtomicFile`. Working in the cache keeps
+`ExifInterface` independent of external-storage read permissions and avoids reopening the final file.
+`AtomicFile` still writes a temporary sibling and renames over the final path only after the copy
+returns true; a failed encode, metadata write, or copy deletes the temporary file and throws, so the
+final path never contains a partial JPEG. EXIF includes orientation, date/time original, make/model,
+software, resolution, focal length, aperture, exposure time, ISO, flash, metering, white balance, lens
+and GPS when the DNG carries them. Output naming is handled by `util/Path`.
 
 ## Resources and localization
 
