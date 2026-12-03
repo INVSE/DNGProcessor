@@ -10,13 +10,7 @@ import amirz.dngprocessor.pipeline.Stage;
 import amirz.dngprocessor.pipeline.StagePipeline;
 
 public class ToIntermediate extends Stage {
-    private final float[] mSensorToXYZ_D50;
-
     private Texture mIntermediate;
-
-    public ToIntermediate(float[] sensorToXYZ_D50) {
-        mSensorToXYZ_D50 = sensorToXYZ_D50;
-    }
 
     public Texture getIntermediate() {
         return mIntermediate;
@@ -50,7 +44,6 @@ public class ToIntermediate extends Stage {
                         neutralPoint[cfaVal[3]]);
 
                 converter.setf("neutralPoint", neutralPoint);
-                converter.setf("sensorToXYZ", mSensorToXYZ_D50);
                 converter.seti("cfaPattern", preProcess.getCfaPattern());
 
                 try (Texture gainMapTex = preProcess.getGainMapTex()) {

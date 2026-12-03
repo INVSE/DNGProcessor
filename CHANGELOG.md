@@ -10,6 +10,24 @@ All notable changes to this fork are documented here. The format follows
 
 - A flat or fully black image no longer produces a `NaN` auto-gamma value and an all-`NaN` histogram;
   the gamma fit falls back to `1` when it has no usable samples, so the tone curve stays finite.
+- Uncompressed CFA data may now be packed 12-bit as defined by TIFF 6.0: two samples per three bytes,
+  most significant bits first, each row starting on a byte boundary. The reader unpacks a row at a
+  time, supports `LinearizationTable` on top of it, and keeps 8 and 16-bit paths unchanged.
+- EXIF is now written before the JPEG reaches external storage: the encoder writes to a private cache
+  file, metadata is added there, and only then is the finished file copied atomically to the output
+  folder. This fixes empty EXIF on Android 13 devices where `ExifInterface` could not reopen the
+  external file. Date/time original, make, model, software, orientation, focal length, aperture,
+  exposure time, ISO, flash, metering, white balance and GPS are copied when present.
+- Sony Xperia SOG05 renders midtone yellows slightly cooler to match a neutral raw conversion of the
+  same DNG. The correction is limited to the camera neutral axis and does not change the tone curve.
+- Uncompressed CFA data is no longer assumed to be 16-bit. 8-bit samples are expanded through
+  `LinearizationTable` strip by strip, which fixes cameras such as the Leica M8 (8-bit samples, 16 rows
+  per strip) that previously produced a half-filled buffer and a white/black image.
+- DNG metadata that is valid but incomplete no longer aborts a conversion. A single `BlackLevel` value
+  or `BlackLevelRepeatDim` block is expanded to the four CFA positions, a missing `WhiteLevel` falls
+  back to `BitsPerSample`, `ColorMatrix2`/`CalibrationIlluminant2` default to the first illuminant,
+  unknown illuminant codes use `ColorMatrix1` without interpolation, `AsShotWhiteXY` is accepted when
+  `AsShotNeutral` is absent, and `DefaultCropOrigin`/`DefaultCropSize` default to the `ActiveArea`.
 - JPEG output is written atomically through a temporary file in the output directory and renamed into
   place only after the encoder succeeds. A failed or aborted write deletes the temporary file, throws
   instead of being swallowed, and never leaves a partial JPEG at the final path. The decoded bitmap is
@@ -38,8 +56,24 @@ All notable changes to this fork are documented here. The format follows
 - JVM unit tests for output filename normalisation, TIFF tag access, CFA pattern mapping, byte order,
   48-row block division, convolution edge handling, histogram/gamma behaviour, and post-processing
   presets. Instrumentation tests cover output-directory creation and name normalisation through
-  `Path.processedPath` plus language persistence and context wrapping. The suite is now 61 JVM tests and
-  6 device tests.
+  `Path.processedPath` plus language persistence and context wrapping.
+- DNG opcode lists 1-3 are parsed with their real container layout: big-endian, a uint32 count and
+  16-byte opcode headers, independent of the TIFF byte order. `parser/OpcodeList` understands
+  GainMap, FixVignetteRadial, FixBadPixelsConstant/List, DeltaPerRow/Column, ScalePerRow/Column,
+  MapTable, MapPolynomial and WarpRectilinear, with strict bounds checks. Gain maps and vignette are
+  applied on the decoded samples instead of through a float16 texture built from four `OpcodeList2`
+  entries, so a single-plane map works too. A malformed or unsupported list is logged and skipped, so a
+  DNG that converted before still converts. `parser/OpParser` is removed. Covered by 14 JVM tests.
+- Green-guided 5x5 bilateral denoise in linear sensor RGB: flat areas are averaged for both luma and
+  chroma, while real edges keep the original green and only get median chroma cleanup.
+- Thresholded unsharp mask on luma after tone mapping restores microcontrast after denoising without
+  shifting colour or amplifying flat noise.
+- Clipped colour channels are reconstructed from the green highlight level and the white-balance
+  ratios, and linear sRGB highlights are compressed by a hue-preserving soft knee instead of being
+  clamped before the tone curve.
+- Hamilton-Adams green interpolation with colour-difference red/blue reconstruction replaces the
+  ratio-bilinear demosaic. An edge-aware 3x3 median on `R-G`/`B-G` suppresses isolated false colour at
+  hard edges without changing flat chroma.
 - Lossless JPEG decoding for CFA DNG `Compression = 7` data, for both strip- and tile-based images.
   Supports 8/12/16-bit samples, all seven T.81 predictors, byte stuffing, point transforms, restart
   intervals (including markers inside a row), and multi-component JPEG interleave (for example the
@@ -66,6 +100,8 @@ All notable changes to this fork are documented here. The format follows
   upload, and the final bitmap is filled one 48-row block at a time instead of through a second
   full-image `int[]`. On a synthetic 12 MP uncompressed DNG in the Pixel 7 emulator, peak PSS fell from
   about 171 MB to about 103 MB (Java heap 108 MB → 38 MB) and the output JPEG was byte-identical.
+- Exposure fusion is off by default. The direct tone-mapped render has less shadow lift, less chroma
+  noise and a more neutral colour balance; the setting remains available under **Post processing**.
 - Refreshed `README.md` after a review of upstream issues, forks, and F-Droid: corrected the API level
   wording (requires API 24, targets API 28), documented the maintenance-fork status, listed the settings
   that exist, and expanded known limitations (parser coverage, silent write errors, retry behaviour,

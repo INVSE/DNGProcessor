@@ -17,8 +17,8 @@ public class EdgeMirror extends Stage {
     protected void execute(StagePipeline.StageMap previousStages) {
         GLPrograms converter = getConverter();
 
-        ToIntermediate toIntermediate = previousStages.getStage(ToIntermediate.class);
-        mIntermediate = toIntermediate.getIntermediate();
+        ChromaFilter chromaFilter = previousStages.getStage(ChromaFilter.class);
+        mIntermediate = chromaFilter.getIntermediate();
         int w = mIntermediate.getWidth();
         int h = mIntermediate.getHeight();
 

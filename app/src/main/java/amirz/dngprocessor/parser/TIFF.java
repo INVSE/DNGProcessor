@@ -26,6 +26,7 @@ public class TIFF {
     public static final int TAG_PlanarConfiguration = 284;
     public static final int TAG_ResolutionUnit = 296;
     public static final int TAG_Software = 305;
+    public static final int TAG_DateTime = 306;
     public static final int TAG_Hardware = 306;
     public static final int TAG_SubIFDs = 330;
     public static final int TAG_CFARepeatPatternDim = 33421;
@@ -42,6 +43,7 @@ public class TIFF {
     public static final int TAG_UniqueCameraModel = 50708;
     public static final int TAG_CFAPlaneColor = 50710;
     public static final int TAG_CFALayout = 50711;
+    public static final int TAG_LinearizationTable = 50712;
     public static final int TAG_BlackLevelRepeatDim = 50713;
     public static final int TAG_BlackLevel = 50714;
     public static final int TAG_WhiteLevel = 50717;
@@ -53,14 +55,19 @@ public class TIFF {
     public static final int TAG_CameraCalibration1 = 50723;
     public static final int TAG_CameraCalibration2 = 50724;
     public static final int TAG_AsShotNeutral = 50728;
+    public static final int TAG_AsShotWhiteXY = 50729;
     public static final int TAG_CalibrationIlluminant1 = 50778;
     public static final int TAG_CalibrationIlluminant2 = 50779;
     public static final int TAG_ActiveArea = 50829;
     public static final int TAG_ForwardMatrix1 = 50964;
     public static final int TAG_ForwardMatrix2 = 50965;
+    public static final int TAG_OpcodeList1 = 51008;
     public static final int TAG_OpcodeList2 = 51009;
     public static final int TAG_OpcodeList3 = 51022;
     public static final int TAG_NoiseProfile = 51041;
+
+    /** PhotometricInterpretation for CFA (Bayer) data. */
+    public static final int PHOTOMETRIC_CFA = 32803;
 
     public static final int TYPE_Byte = 1;
     public static final int TYPE_String = 2;

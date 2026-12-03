@@ -36,7 +36,7 @@ The original RAW is not modified unless **Delete original** is enabled. The outp
 | `parser/ByteReader` | Reads the content URI into memory and builds an `ExifInterface`. |
 | `parser/TagParser`, `parser/TIFF`, `parser/TIFFTag` | Minimal TIFF/IFD reader. |
 | `parser/DngParser` | Extracts sensor metadata, device overrides, runs the pipeline, writes JPEG/EXIF. |
-| `parser/OpParser` | Reads `OpcodeList2` gain-map entries. |
+| `parser/OpcodeList` | Parses DNG opcode lists 1-3 (big-endian container) and applies gain, vignette, bad-pixel, line and table opcodes to the decoded samples. |
 | `parser/LosslessJpeg` | Decodes SOF3 lossless JPEG blocks for `Compression = 7` DNGs. |
 | `util/AtomicFile` | Writes JPEG output through a temporary sibling and renames it into place. |
 | `pipeline/StagePipeline` | Owns the ordered list of GPU stages and the stage-to-stage texture map. |
@@ -76,7 +76,7 @@ The parser reads the following tags:
 - CFA pattern and black/white levels.
 - Calibration illuminants, camera calibration matrices, colour matrices, forward matrices.
 - `AsShotNeutral`, `NoiseProfile` (parsed), `DefaultCropOrigin/Size`.
-- `OpcodeList2` gain map (four planes required).
+- `OpcodeList1/2/3`: gain maps, radial vignette, bad-pixel constant and lists, per-row/column deltas and scales, `MapTable` and `MapPolynomial`. `WarpRectilinear` is parsed and used only when it is the identity; fisheye, `TrimBounds` and `WarpRectilinear2` are parsed and skipped.
 - `Model`, plus EXIF fields such as focal length, aperture, exposure time, and ISO.
 
 Known limitations:
@@ -84,9 +84,12 @@ Known limitations:
 - Uncompressed 16-bit strips (`Compression` 1) and lossless JPEG (`Compression` 7, SOF3) strips or
   tiles are supported. A lossless JPEG block may interleave several components per JPEG pixel; the
   decoded samples are a flat row-major stream wrapped at the block row width. Other compression values
-  and `SamplesPerPixel` > 1 (LinearRaw) are rejected. `ActiveArea`, `DefaultScale`,
-  `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted; packed 12-bit uncompressed samples are
-  not supported (12-bit lossless JPEG is).
+  and `SamplesPerPixel` > 1 (LinearRaw) are rejected. `ActiveArea` sets the default crop and
+  `BlackLevelRepeatDim` is expanded, but `DefaultScale` is not interpreted. Uncompressed samples may be
+  8, 12 (packed, TIFF 6.0 layout) or 16-bit; 10 and 14-bit packing is rejected. A non-identity
+  `WarpRectilinear`, fisheye, `TrimBounds` and `WarpRectilinear2` are skipped with a log entry rather
+  than applied. Opcode values are evaluated against the decoded samples, so for a file with a
+  `LinearizationTable` OpcodeList1 runs after the table expansion instead of before it.
 - A single-value `BlackLevel` is not expanded to a 2×2 pattern.
 - Only little-endian (`II`) TIFF files are accepted.
 - `AsShotWhiteXY` is not supported; `AsShotNeutral` is required.
@@ -111,13 +114,14 @@ not listed.
 
 ## Output
 
-`DngParser` writes a JPEG at quality 95 through `util/AtomicFile`: the bitmap is encoded into a
-temporary file in the output directory and renamed over the final path only after the encoder returns
-true. A failed encode or write deletes the temporary file and throws, so the final path never contains a
-partial JPEG. After the rename, `DngParser` copies a small set of EXIF fields (orientation, date/time,
-make/model, software, resolution), optionally writes focal length/aperture/exposure/ISO, and asks
-MediaStore to index the final file. Output naming is handled by `util/Path`, whose pure naming rules
-live in `util/OutputName`.
+`DngParser` encodes the bitmap at quality 95 into a private cache JPEG first, writes EXIF there, and
+then copies the finished file to the output path through `util/AtomicFile`. Working in the cache keeps
+`ExifInterface` independent of external-storage read permissions and avoids reopening the final file.
+`AtomicFile` still writes a temporary sibling and renames over the final path only after the copy
+returns true; a failed encode, metadata write, or copy deletes the temporary file and throws, so the
+final path never contains a partial JPEG. EXIF includes orientation, date/time original, make/model,
+software, resolution, focal length, aperture, exposure time, ISO, flash, metering, white balance, lens
+and GPS when the DNG carries them. Output naming is handled by `util/Path`.
 
 Memory: the full DNG file buffer is released after the TIFF tags and raw samples are copied out, and
 the raw array is dropped after its one-time texture upload. The original file bytes are not needed by

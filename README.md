@@ -146,12 +146,15 @@ handling, plus the precision guard in the first-stage shader.
 These are properties of the current code, not device-specific bugs. They are documented so users and
 contributors can judge whether a fix belongs here.
 
-- **Parser coverage.** The reader accepts little-endian CFA DNGs with uncompressed 16-bit strips
+- **Parser coverage.** The reader accepts little-endian CFA DNGs with uncompressed 8, 12 or 16-bit strips
   (`Compression` 1) or lossless JPEG (`Compression` 7) strips or tiles. Lossless JPEG may interleave
   several components per JPEG pixel; samples are reassembled into the block row. Other compression
-  values and `SamplesPerPixel` > 1 (LinearRaw) are rejected with a parse error. `ActiveArea`,
-  `DefaultScale`, `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted, and packed 12-bit
-  uncompressed samples are not supported (12-bit lossless JPEG is).
+  values and `SamplesPerPixel` > 1 (LinearRaw) are rejected with a parse error. Uncompressed samples
+  may be 8, 12 (packed, as in TIFF 6.0) or 16-bit; 10 and 14-bit packing is rejected. `ActiveArea` sets
+  the default crop and `BlackLevelRepeatDim` is expanded; `DefaultScale` is not interpreted. Opcode
+  lists 1-3 are read: gain maps, radial vignette, bad-pixel lists, per-row/column deltas and scales,
+  map tables and polynomials are applied, while a non-identity warp, fisheye and `TrimBounds` are
+  skipped with a log entry.
 - **Metadata assumptions.** A single-value `BlackLevel` is not expanded to a 2×2 pattern, `AsShotWhiteXY`
   is unsupported, and some calibration illuminants fall outside the whitelist. Such files can fail to
   load despite being valid DNGs.
