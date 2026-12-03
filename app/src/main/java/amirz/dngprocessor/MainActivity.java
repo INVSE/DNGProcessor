@@ -213,6 +213,7 @@ public class MainActivity extends Activity {
         mProcessButton = findViewById(R.id.processButton);
 
         findViewById(R.id.menuButton).setOnClickListener(this::showMenu);
+        findViewById(R.id.openButton).setOnClickListener(v -> openPicker());
         mCompareToggle.setOnClickListener(v -> toggleCompare());
         mEmptyAction.setOnClickListener(v -> onEmptyAction());
         mProcessButton.setOnClickListener(v -> processSelection());
@@ -653,16 +654,20 @@ public class MainActivity extends Activity {
 
     private void showMenu(View anchor) {
         PopupMenu menu = new PopupMenu(this, anchor);
-        menu.getMenu().add(0, 1, 0, R.string.action_settings);
-        menu.getMenu().add(0, 2, 1, R.string.menu_queue);
-        menu.getMenu().add(0, 3, 2, R.string.menu_reprocess);
-        menu.getMenu().add(0, 4, 3, R.string.menu_about);
+        menu.getMenu().add(0, 5, 0, R.string.action_open);
+        menu.getMenu().add(0, 1, 1, R.string.action_settings);
+        menu.getMenu().add(0, 2, 2, R.string.menu_queue);
+        menu.getMenu().add(0, 3, 3, R.string.menu_reprocess);
+        menu.getMenu().add(0, 4, 4, R.string.menu_about);
         menu.setOnMenuItemClickListener(this::onMenuItem);
         menu.show();
     }
 
     private boolean onMenuItem(MenuItem item) {
         switch (item.getItemId()) {
+            case 5:
+                openPicker();
+                return true;
             case 1:
                 startActivity(new Intent(this, SettingsActivity.class));
                 return true;

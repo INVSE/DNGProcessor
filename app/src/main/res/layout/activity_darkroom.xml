@@ -46,6 +46,15 @@
             android:layout_weight="1" />
 
         <TextView
+            android:id="@+id/openButton"
+            style="@style/Text.Kicker"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:padding="10dp"
+            android:text="@string/action_open_short"
+            android:textColor="@color/text" />
+
+        <TextView
             android:id="@+id/compareToggle"
             style="@style/Text.Kicker"
             android:layout_width="wrap_content"

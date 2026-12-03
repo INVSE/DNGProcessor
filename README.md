@@ -82,7 +82,8 @@ Velvia 50, HP5 Plus. Off by default. An optional filename tag appends the stock,
 
 The app opens into a darkroom rather than a settings list. Pick one or more DNGs — or open one from a
 file manager — and the selected file is decoded once, then rendered through the same embedded v5
-output stage at screen resolution.
+output stage at screen resolution. **Open** in the top bar (also in the overflow menu) replaces the
+loaded file at any time.
 
 - **A/B against v5.** Drag the orange divider to compare the v5 reference (Natural preset, neutral
   saturation, film off) with the current look. **Hold for V5** shows the reference full-frame.

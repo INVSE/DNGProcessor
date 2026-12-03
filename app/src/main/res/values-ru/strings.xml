@@ -87,6 +87,7 @@
     <string name="empty_watcher_off">Фоновая обработка выключена. Откройте DNG вручную или включите её в настройках.</string>
 
     <string name="action_open">Открыть DNG</string>
+    <string name="action_open_short">Открыть</string>
     <string name="action_grant">Разрешить доступ</string>
     <string name="action_settings">Настройки</string>
     <string name="action_process">Обработать</string>

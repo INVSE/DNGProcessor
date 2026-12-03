@@ -88,6 +88,7 @@
     <string name="empty_watcher_off">Background watching is off. Open a DNG manually or enable it in Settings.</string>
 
     <string name="action_open">Open DNG</string>
+    <string name="action_open_short">Open</string>
     <string name="action_grant">Grant access</string>
     <string name="action_settings">Settings</string>
     <string name="action_process">Process</string>

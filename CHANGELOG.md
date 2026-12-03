@@ -21,6 +21,8 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
   Natural/Boosted, eight per-hue saturation sliders and noise/LCE switches. Look changes re-render
   only the v5 output stage from a cached intermediate; a look change takes 40–80 ms on the test
   emulator, while the first preview of a 12 MP DNG takes a few seconds.
+- **Open stays available.** A permanent **Open** action in the top bar (also in the overflow menu)
+  replaces the loaded DNG without restarting the app.
 - **Live A/B against v5.** The preview is split between the v5 reference (Natural preset, neutral
   saturation, film off) and the current look. Drag the orange divider, use **A/B** to toggle the
   split, or hold **Hold for V5** to see the reference full-frame. The reference and the edit come
