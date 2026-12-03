@@ -1,10 +1,12 @@
 # Changelog
 
 All notable changes to this fork are documented here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and versions use the upstream
-`versionCode` plus a fork suffix.
+[Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versions are `<year>.<release>`
+(`26.1`, `26.2`, …) with a monotonically increasing `versionCode`.
 
 ## [Unreleased]
+
+## [26.1] - 2026-12-03
 
 ### Fixed
 
@@ -40,6 +42,9 @@ All notable changes to this fork are documented here. The format follows
 
 ### Changed
 
+- The fork is now named **DNG Processor 26** in the launcher and versioned `<year>.<release>`
+  (`versionName` `26.1`, `versionCode` 7). The application ID is unchanged, so an existing install
+  upgrades in place and keeps its settings.
 - Conversion latency is lower: shader programs are linked once instead of on every `useProgram` call,
   uniform and vertex-attribute locations are cached per program, and the block loop now sets up the
   vertex array once and flushes once per stage instead of calling `glFlush` plus a 1x1
