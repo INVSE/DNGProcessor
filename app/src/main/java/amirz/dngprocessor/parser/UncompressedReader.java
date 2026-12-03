@@ -4,11 +4,11 @@ package amirz.dngprocessor.parser;
  * Expands uncompressed CFA strips into the little-endian 16-bit buffer the
  * pipeline uploads as a texture.
  *
- * <p>DNG permits 8-bit samples, optionally with a {@code LinearizationTable}
- * that maps each stored value to a 16-bit linear value. Packed 12-bit samples
- * follow TIFF 6.0 "Packed 12-bit": samples are a most-significant-bits-first
- * stream, two per three bytes, and every row starts on a byte boundary (the
- * padding bits at the end of an odd-width row are discarded, as in dcraw's
+ * <p>DNG permits 8, 10, 12, 14 and 16-bit samples, optionally with a
+ * {@code LinearizationTable} that maps each stored value to a 16-bit linear
+ * value. Packed samples follow TIFF 6.0: samples are a
+ * most-significant-bits-first stream, every row starts on a byte boundary and
+ * the padding bits at the end of a row are discarded (as in dcraw's
  * {@code packed_load_raw}). The original parser assumed every uncompressed
  * sample was 16-bit and copied strip bytes verbatim, which corrupted 8-bit
  * files such as the Leica M8 DNG.</p>
@@ -21,17 +21,18 @@ final class UncompressedReader {
                        int[] stripOffsets, int[] stripByteCounts,
                        int width, int height, int rowsPerStrip,
                        int bitsPerSample, int[] linearizationTable) {
-        if (bitsPerSample != 8 && bitsPerSample != 12 && bitsPerSample != 16) {
+        if (bitsPerSample != 8 && bitsPerSample != 10 && bitsPerSample != 12
+                && bitsPerSample != 14 && bitsPerSample != 16) {
             throw new ParseException("Uncompressed " + bitsPerSample
-                    + "-bit CFA data is not supported");
+                    + "-bit CFA data is not supported (supported: 8, 10, 12, 14, 16)");
         }
         if (stripOffsets.length != stripByteCounts.length || stripOffsets.length == 0) {
             throw new ParseException("Invalid uncompressed strip table");
         }
 
+        boolean packed = bitsPerSample != 8 && bitsPerSample != 16;
         int bytesPerSample = bitsPerSample / 8;
-        int rowBytes = bitsPerSample == 12
-                ? (width * 12 + 7) / 8
+        int rowBytes = packed ? (width * bitsPerSample + 7) / 8
                 : width * bytesPerSample;
         int rows = rowsPerStrip > 0 && rowsPerStrip < height ? rowsPerStrip : height;
 
@@ -66,6 +67,9 @@ final class UncompressedReader {
                 } else if (bitsPerSample == 12) {
                     copyPackedRow(src, srcRow, srcRow + rowBytes, out, dstRow,
                             width, linearizationTable);
+                } else if (packed) {
+                    copyPackedWideRow(src, srcRow, srcRow + rowBytes, out, dstRow,
+                            width, bitsPerSample, linearizationTable);
                 } else {
                     copyRow(src, srcRow, out, dstRow, width, bytesPerSample, linearizationTable);
                 }
@@ -97,6 +101,32 @@ final class UncompressedReader {
             out[d] = (byte) value;
             out[d + 1] = (byte) (value >>> 8);
             bit += 12;
+        }
+    }
+
+    /**
+     * Unpacks one 10- or 14-bit row: MSB first, continuous bit stream, up to
+     * three bytes per sample. Padding bits after the last sample are ignored.
+     */
+    private static void copyPackedWideRow(byte[] src, int start, int end,
+                                          byte[] out, int dstRow, int width,
+                                          int bits, int[] table) {
+        int mask = (1 << bits) - 1;
+        int bit = 0;
+        for (int x = 0; x < width; x++) {
+            int at = start + (bit >>> 3);
+            int shift = bit & 7;
+            int hi = at < end ? src[at] & 0xFF : 0;
+            int mid = at + 1 < end ? src[at + 1] & 0xFF : 0;
+            int lo = at + 2 < end ? src[at + 2] & 0xFF : 0;
+            int value = (((hi << 16) | (mid << 8) | lo) >>> (24 - shift - bits)) & mask;
+            if (table != null && value < table.length) {
+                value = table[value];
+            }
+            int d = dstRow + x * 2;
+            out[d] = (byte) value;
+            out[d + 1] = (byte) (value >>> 8);
+            bit += bits;
         }
     }
 
