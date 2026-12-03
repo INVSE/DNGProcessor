@@ -31,6 +31,11 @@ All notable changes to this fork are documented here. The format follows
 
 ### Added
 
+- Green-guided 5x5 bilateral denoise in linear sensor RGB: flat areas are
+  averaged for both luma and chroma, while real edges keep the original green
+  and only get median chroma cleanup.
+- Thresholded unsharp mask on luma after tone mapping restores microcontrast
+  after denoising without shifting colour or amplifying flat noise.
 - Clipped colour channels are reconstructed from the green highlight level and
   the white-balance ratios, and linear sRGB highlights are compressed by a
   hue-preserving soft knee instead of being clamped before the tone curve.
@@ -55,6 +60,9 @@ All notable changes to this fork are documented here. The format follows
 
 ### Changed
 
+- Exposure fusion is off by default. The direct tone-mapped render has less
+  shadow lift, less chroma noise and a more neutral colour balance; the setting
+  remains available under **Post processing**.
 - Refreshed `README.md` after a review of upstream issues, forks, and F-Droid: corrected the API level
   wording (requires API 24, targets API 28), documented the maintenance-fork status, listed the settings
   that exist, and expanded known limitations (parser coverage, silent write errors, retry behaviour,
