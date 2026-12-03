@@ -3,6 +3,7 @@ package amirz.dngprocessor.parser;
 import org.junit.Test;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 public class UncompressedReaderTest {
@@ -46,13 +47,12 @@ public class UncompressedReaderTest {
     }
 
     @Test
-    public void packedTwelveBitIsRejectedExplicitly() {
-        try {
-            UncompressedReader.read(new byte[8], 0, 8, new int[]{0}, new int[]{8},
-                    2, 2, 2, 12, null);
-            fail("Expected ParseException");
-        } catch (ParseException expected) {
-            // expected
-        }
+    public void packedTwelveBitIsUnpacked() {
+        // Two 12-bit samples (0x0abc, 0x0def) in three bytes, MSB first.
+        byte[] packed = { (byte) 0xab, (byte) 0xcd, (byte) 0xef };
+        byte[] out = UncompressedReader.read(packed, 0, packed.length,
+                new int[]{0}, new int[]{packed.length}, 2, 1, 1, 12, null);
+        assertEquals(0xabc, (out[0] & 0xff) | ((out[1] & 0xff) << 8));
+        assertEquals(0xdef, (out[2] & 0xff) | ((out[3] & 0xff) << 8));
     }
 }

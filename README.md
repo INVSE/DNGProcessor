@@ -143,9 +143,9 @@ contributors can judge whether a fix belongs here.
 - **Parser coverage.** The reader accepts little-endian CFA DNGs with uncompressed 16-bit strips
   (`Compression` 1) or lossless JPEG (`Compression` 7) strips or tiles. Lossless JPEG may interleave
   several components per JPEG pixel; samples are reassembled into the block row. Other compression
-  values and `SamplesPerPixel` > 1 (LinearRaw) are rejected with a parse error. `ActiveArea`,
-  `DefaultScale`, `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted, and packed 12-bit
-  uncompressed samples are not supported (12-bit lossless JPEG is).
+  values and `SamplesPerPixel` > 1 (LinearRaw) are rejected with a parse error. Uncompressed samples
+  may be 8, 12 (packed, as in TIFF 6.0) or 16-bit; 10 and 14-bit packing is rejected. `ActiveArea`,
+  `DefaultScale`, `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted.
 - **Metadata assumptions.** A single-value `BlackLevel` is not expanded to a 2×2 pattern, `AsShotWhiteXY`
   is unsupported, and some calibration illuminants fall outside the whitelist. Such files can fail to
   load despite being valid DNGs.
