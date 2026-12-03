@@ -1,6 +1,6 @@
 # DNG Processor 26
 
-[![Android CI](https://github.com/INVSE/DNGProcessor/actions/workflows/android.yml/badge.svg?branch=dev)](https://github.com/INVSE/DNGProcessor/actions/workflows/android.yml)
+[![Android CI](https://github.com/INVSE/DNGProcessor26/actions/workflows/android.yml/badge.svg?branch=dev)](https://github.com/INVSE/DNGProcessor26/actions/workflows/android.yml)
 [![License: LGPL-3.0](https://img.shields.io/badge/license-LGPL--3.0-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Android%207.0%2B-3ddc84.svg)
 

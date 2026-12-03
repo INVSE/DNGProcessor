@@ -9,7 +9,7 @@ maintained here.
 
 Please do not open a public issue for a security problem. Use GitHub's private vulnerability reporting:
 
-https://github.com/INVSE/DNGProcessor/security/advisories/new
+https://github.com/INVSE/DNGProcessor26/security/advisories/new
 
 Include:
 
