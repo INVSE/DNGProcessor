@@ -14,9 +14,14 @@ failed conversion never costs you the shot.
 
 This repository is a **maintenance fork** of [amirzaidi/DNGProcessor](https://github.com/amirzaidi/DNGProcessor).
 Upstream `dev` was last updated on 2021-04-18 (commit `29a188b`); its maintainer has said publicly
-that the project is a hobby he is not actively developing. This fork keeps that code buildable,
-documents what it actually does, and fixes maintenance-level defects. It does **not** claim a new
-or improved image pipeline: the shaders and colour maths are upstream's.
+that the project is a hobby he is not actively developing. The fork keeps that code buildable,
+documents what it actually does, and fixes maintenance-level defects.
+
+Since the initial fork the code has also moved beyond upstream: the parser accepts more DNG layouts
+(LinearRaw, packed 10/12/14-bit samples, opcode lists 1-3), the demosaic and the post-processing
+around the tone curve were replaced, and output is written atomically. The colour matrices and the
+ACR3 tone curve are still upstream's. Every change is listed under
+[Changes in this fork](#changes-in-this-fork).
 
 The fork is versioned `5-fork.1` (`versionCode` 6) and is distributed as source and CI-built debug
 APKs, not through an app store. Upstream's last tagged release is `v5` (2019), which is also the
@@ -26,13 +31,17 @@ version F-Droid builds; see [Upstream and F-Droid](#upstream-and-f-droid).
 
 - Automatic detection of new DNG files through a `JobScheduler` content trigger, re-armed after boot.
 - Manual selection of one or more DNG files, and reprocessing of the last converted image.
-- GPU pipeline: black-level normalisation, Bayer demosaic, white balance, exposure fusion, local
-  contrast, tone mapping, and JPEG encoding.
-- Device profiles for OnePlus 3/5/6/7, Xiaomi Mi 9 and Redmi, and Moto G6, plus a generic profile used
-  for any other model.
-- Settings for output folder, a `_DNGP` filename suffix, deleting successfully processed originals,
-  post-processing strength, exposure fusion, local contrast, gain map, forward matrix, and a
-  per-hue saturation map.
+- Parser coverage: little-endian CFA and LinearRaw DNGs, uncompressed 8/10/12/14/16-bit data,
+  lossless JPEG (`Compression` 7) strips and tiles, DNG opcode lists 1-3. See
+  [Known limitations](#known-limitations) for the exact boundaries.
+- GPU pipeline: black/white level normalisation, Hamilton-Adams demosaic, white balance, green-guided
+  denoise, highlight reconstruction, local contrast, tone mapping, and unsharp masking.
+- Device profiles for OnePlus 3/5/6/7, Xiaomi Mi 9 and Redmi, Moto G6 and Sony Xperia SOG05, plus a
+  generic profile used for any other model.
+- Settings: manual selection, reprocess, background processing, output folder, `_DNGP` filename
+  suffix, delete original, durable writes, per-hue saturation map, post-processing preset, noise
+  reduction, exposure fusion, local contrast (LCE), adaptive histogram equalisation (AHE), forward
+  matrix and gain map.
 - English and Russian interface strings, with a language picker in Settings → Other → Language.
 - Keeps the RAW file by default. The app has no network permission and no telemetry.
 
@@ -42,45 +51,36 @@ version F-Droid builds; see [Upstream and F-Droid](#upstream-and-f-droid).
 2. `DngScanJob` receives changed image URIs and filters DNG candidates.
 3. `DngParseService` is a foreground `IntentService`; conversions run one at a time on a worker thread
    and report progress in a notification.
-4. `DngParser` reads the TIFF/DNG structure into `SensorParams`/`ProcessParams` and starts the pipeline.
+4. `DngParser` reads the TIFF/DNG structure into `SensorParams`/`ProcessParams`, applies device
+   overrides and opcode lists, and starts the pipeline.
 5. `StagePipeline` renders the image in 48-row blocks through a fixed sequence of fragment shaders.
-6. The result is encoded as JPEG quality 95, EXIF metadata is copied, and the file is published to
+6. The bitmap is encoded as JPEG quality 95 into a private cache file, EXIF metadata is written there,
+   and the finished file is copied to the output folder through an atomic rename and published to
    MediaStore.
 
 The app requires Android 7.0 (API 24) or newer, a camera that can capture DNG, and OpenGL ES 3.0. It
 is built against API 28 (`targetSdkVersion 28`) and uses the legacy external-storage model.
 
-## Localization
-
-User-visible text lives in `app/src/main/res/values/strings.xml`; Russian translations are in
-`app/src/main/res/values-ru/strings.xml`. **Settings → Other → Language** offers System default,
-English, and Russian. The selection is persisted under a non-translatable key and applied by
-`LocaleHelper.wrap()` from `attachBaseContext` in `MainActivity` and `DngParseService`, so both the
-settings screen and the foreground notification switch immediately without restarting the app.
-Preference keys are stored in `strings_prefs.xml` with `translatable="false"` because they are
-persisted SharedPreferences keys, not display text; the same applies to enum values, file paths, and
-the donation URL. Do not localize those resources.
-
 ## Processing pipeline
 
 | Stage | Shader | Purpose |
 |---|---|---|
-| `PreProcess` | `stage1_1_fs` | Black/white level normalisation, gain map, bad-pixel handling |
-| `GreenDemosaic` | `stage1_2_fs` | Green channel interpolation (Laroche–Prescott gradients + Su correction) |
-| `ToIntermediate` | `stage1_3_fs` | Red/blue interpolation, white balance, sensor → XYZ → xyY |
+| `PreProcess` | `stage1_1_fs` | Per-CFA black/white level normalisation, gain map, hot-pixel interpolation |
+| `PreProcess` (LinearRaw) | `stage1_1_linearraw_fs` | Per-channel black/white normalisation, gain map; replaces the two demosaic stages |
+| `GreenDemosaic` | `stage1_2_fs` | Hamilton-Adams green interpolation along the smaller gradient |
+| `ToIntermediate` | `stage1_3_fs` | Colour-difference red/blue reconstruction, white balance, highlight reconstruction, sensor RGB |
+| `ChromaFilter` | `stage1_5_chroma_fs` | Green-guided 5x5 bilateral denoise with a chroma median, sensor RGB → XYZ → xyY |
 | `EdgeMirror` | `stage1_4_edge_mirror_fs` | Mirrors image borders before blur operations |
-| `DoubleExpose` | `stage4_1_doubleexpose` | Builds under/over-exposed luma versions |
-| `Laplace` | `stage4_2`–`stage4_4` | Laplacian pyramid construction |
-| `Merge` | `stage4_5`–`stage4_9` | Exposure fusion and detail recombination |
-| `Analysis` | `stage2_2_analysis_fs` | Low-resolution luminance statistics for auto-gamma |
-| `BilateralFilter` | `stage2_3_bilateral` | Optional edge-aware smoothing (disabled in the default path) |
-| `MergeDetail` | `stage2_4_merge_detail` | Histogram-based local contrast and detail merge |
+| `DoubleExpose` / `Laplace` / `Merge` | `stage4_*` | Optional exposure fusion: two virtual exposures, a Laplacian pyramid, weighted recombination |
+| `Analysis` | `stage2_1_noise_level_fs`, `stage2_2_analysis_fs` | Low-resolution luma/chroma statistics for the histogram and auto-gamma |
+| `BilateralFilter` | `stage2_3_bilateral`, `stage2_3_median` | Optional edge-aware smoothing; disabled in the default path |
+| `MergeDetail` | `stage2_4_merge_detail` | Histogram transfer function and detail merge |
 | `BlurLCE` | `stage3_2_blur_fs` | Multi-scale local contrast enhancement |
-| `ToneMap` | `stage3_3_tonemap_fs` | xyY → XYZ → ProPhoto → sRGB, saturation, ACR3 tone curve, dithering |
+| `ToneMap` | `stage3_3_tonemap_fs` | xyY → XYZ → ProPhoto → sRGB, saturation map, hue-preserving highlight knee, ACR3 tone curve, luma unsharp mask, dithering |
 
-Exposure fusion, local contrast, and the tone map can be toggled in settings; `Disabled`, `Natural`,
-and `Boosted` presets change sharpening, histogram strength, and saturation. A more detailed
-description is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+Exposure fusion is off by default; local contrast, AHE and the other post-processing switches are in
+Settings. `Disabled`, `Natural`, and `Boosted` presets change sharpening, histogram strength, and
+saturation. A more detailed description is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Requirements
 
@@ -96,9 +96,11 @@ export ANDROID_HOME=/path/to/android-sdk
 echo "sdk.dir=$ANDROID_HOME" > local.properties
 chmod +x gradlew
 ./gradlew assembleDebug
+./gradlew testDebugUnitTest
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/DNGProcessor-debug.apk`.
+The debug APK is written to `app/build/outputs/apk/debug/DNGProcessor-debug.apk`. The JVM suite is
+124 tests and needs no device.
 
 The project uses the original Gradle 6.1.1 / Android Gradle Plugin 4.0.1 toolchain. The GitHub Actions
 workflow builds the debug APK and runs the JVM unit tests on every push to `dev` and on pull requests;
@@ -113,33 +115,58 @@ upstream (`amirz.dngprocessor`), so a properly signed release can replace the up
 
 ## Changes in this fork
 
-- Output files always get a JPEG extension. Source names with uppercase or mixed-case `.DNG` no longer
-  produce a JPEG file named `.DNG`.
-- RAW detection is case-insensitive, so uppercase `.DNG` files are recognised by the background scanner.
-- Provider-supplied output names are sanitised so they cannot escape the configured output directory;
-  empty names fall back to a safe base name.
-- Lossless JPEG (`Compression` 7) DNGs are decoded for strip- and tile-based images. The decoder
-  handles 8/12/16-bit samples, all seven T.81 predictors, byte stuffing, point transforms, and restart
-  markers, including multi-component JPEG interleave used by phones such as the Pixel 4a.
-- JPEG output is written to a temporary file and renamed into place only after the encoder succeeds; a
-  failed write is reported instead of being swallowed.
-- Framebuffers are cached per texture and deleted with it instead of being allocated on every draw; the
-  `byte[]` texture upload path writes rows in bounded batches.
-- The sensor-linearisation shader clamps its output and uses `highp` only when the driver exposes
-  `GL_FRAGMENT_PRECISION_HIGH`.
-- JVM unit tests cover the lossless-JPEG decoder (synthetic streams plus a real Pixel 4a tile), the
-  atomic output helper, filename normalisation, TIFF tags, CFA patterns, block division, convolution,
-  and histogram/gamma behaviour. Device instrumentation tests cover output-path naming and language
-  persistence.
-- A standalone dev-only checker, [`tools/dng-check`](tools/dng-check/README.md), validates TIFF/DNG
-  structure and metadata with an independent Haskell reader and flags valid features the app parser does
-  not handle. It is built and tested in CI and is not shipped in the APK.
-- Fork version is `5-fork.1` (`versionCode` 6); the Gradle wrapper is tracked as executable.
-- Added this README, architecture notes, changelog, contributing guide, security policy, third-party
-  notices, GitHub Actions build, and issue/PR templates.
+Parser:
 
-Pipeline stages are unchanged from upstream; the changes above are parser, output, and GL resource
-handling, plus the precision guard in the first-stage shader.
+- Output files always get a JPEG extension; uppercase or mixed-case `.DNG` no longer produces a JPEG
+  named `.DNG`. Provider-supplied names are sanitised so they cannot escape the output directory, and
+  raw detection is case-insensitive.
+- Lossless JPEG (`Compression` 7) strips and tiles are decoded: 8/12/16-bit samples, all seven T.81
+  predictors, byte stuffing, point transforms, restart markers inside a row, and multi-component
+  interleave (the Pixel 4a encodes a 256x256 tile as 128x256 with two components).
+- Uncompressed CFA data is decoded at 8, 10, 12, 14 and 16 bits, including the TIFF 6.0 packed
+  layouts, with `LinearizationTable` applied on top.
+- LinearRaw (`PhotometricInterpretation` 34892) is read as interleaved RGB, uncompressed or lossless
+  JPEG, with per-channel black and white levels; the pipeline skips the demosaic stages.
+- DNG opcode lists 1-3 are parsed with their big-endian container layout and applied to the decoded
+  samples: gain maps, radial vignette, bad-pixel constants and lists, per-row/column deltas and scales,
+  `MapTable` and `MapPolynomial`. A non-identity `WarpRectilinear`, fisheye and `TrimBounds` are skipped
+  with a log entry.
+- Incomplete but valid metadata no longer aborts a conversion: a single `BlackLevel` or a
+  `BlackLevelRepeatDim` block is expanded, a missing `WhiteLevel` falls back to `BitsPerSample`,
+  `AsShotWhiteXY` is accepted when `AsShotNeutral` is absent, and a missing second colour matrix uses
+  the first illuminant.
+
+Pipeline and output:
+
+- The demosaic is Hamilton-Adams with colour-difference red/blue reconstruction and an edge-aware
+  median on the colour differences, replacing the upstream ratio-bilinear pass.
+- A green-guided bilateral denoise runs in linear sensor RGB; highlights that clipped in one channel
+  are reconstructed from green and the white-balance ratios.
+- Exposure fusion is off by default, and a thresholded luma unsharp mask restores microcontrast after
+  tone mapping.
+- Shader programs are linked once, uniform and attribute locations are cached, and the block loop
+  flushes once per stage instead of after every 48-row block; a 12 MP conversion on the emulator went
+  from 1.77 s to about 1.3 s with byte-identical output.
+- JPEG output is encoded to a private cache file, EXIF is written there, and the file is copied to the
+  output folder through `util/AtomicFile`; the disk flush before the rename is the **Durable writes**
+  setting. A failed encode or write deletes the temporary file and reports an error instead of leaving
+  a partial JPEG.
+- Texture framebuffers are cached per texture and deleted with it; `byte[]` uploads use bounded row
+  batches, and the full DNG buffer is released before the pipeline allocates its textures.
+
+App and tooling:
+
+- English and Russian strings with an in-app language picker, applied through `LocaleHelper` in
+  `attachBaseContext` for `MainActivity` and `DngParseService`.
+- 124 JVM tests covering the parser, packed sample layouts, LinearRaw, lossless JPEG (including a real
+  Pixel 4a tile), `AtomicFile`, output naming, TIFF tags, CFA patterns, block division and histogram
+  logic; 6 device tests for output paths and locale handling.
+- `tools/dng-check`, a dev-only Haskell TIFF/DNG structure and metadata checker, built and tested in
+  CI and not shipped in the APK.
+- `tools/reference`, a Docker-based reference renderer plus `diff.py`/`metrics.py` for comparing the
+  app's output with an independent raw converter on the same DNG.
+- Added the README, architecture notes, changelog, contributing guide, security policy, third-party
+  notices, GitHub Actions build, and issue/PR templates.
 
 ## Known limitations
 
@@ -155,18 +182,19 @@ contributors can judge whether a fix belongs here.
   the pipeline skips green interpolation and demosaic. CMYK LinearRaw and packed LinearRaw are rejected
   with a parse error, as are other compression values, `SamplesPerPixel` > 1 for CFA data, and other
   photometric interpretations. `ActiveArea` sets the default crop and `BlackLevelRepeatDim` is
-  expanded; `DefaultScale` is not interpreted. Opcode lists 1-3 are read: gain maps, radial vignette,
-  bad-pixel lists, per-row/column deltas and scales, map tables and polynomials are applied, while a
-  non-identity warp, fisheye and `TrimBounds` are skipped with a log entry. Opcode lists are not applied
-  to LinearRaw, where their CFA-order black levels and scalar white level do not describe interleaved
-  RGB; the skip is logged.
+  expanded; `DefaultScale` is not interpreted.
+- **Opcode lists.** Lists 1-3 are read and the sample-space opcodes are applied. A non-identity warp,
+  fisheye and `TrimBounds` are skipped with a log entry. For LinearRaw the lists are skipped entirely,
+  because their CFA-order black levels and scalar white level do not describe interleaved RGB; a
+  vignette stored in `OpcodeList2` is therefore not corrected for those files.
 - **Metadata assumptions.** A missing `WhiteLevel` falls back to `BitsPerSample`, a single `BlackLevel`
   value or `BlackLevelRepeatDim` block is expanded to the four CFA positions, and `AsShotWhiteXY` is
   accepted when `AsShotNeutral` is absent. An unknown calibration illuminant uses `ColorMatrix1`
   without interpolation, so such files may render slightly off. `DefaultScale` is not interpreted.
-- **Output errors are reported, not silent.** JPEG encoding goes to a temporary file next to the target
-  and is renamed into place only after a successful encode. A failed write deletes the temporary file and
-  surfaces through the existing error toast, so a partial JPEG cannot remain at the output path.
+- **Output errors are reported, not silent.** JPEG encoding and EXIF writing happen in the app cache;
+  the finished file is copied to the output folder through a temporary sibling and renamed into place.
+  A failed encode, metadata write or copy deletes the temporary file and surfaces through the error
+  toast, so a partial JPEG cannot remain at the output path.
 - **Retry behaviour.** The background scanner marks a file as seen before conversion. If a conversion
   fails, that file is not retried automatically; use **Select manually** to process it again.
 - **Memory.** The pipeline holds several full-resolution FP16 textures and uses `largeHeap`. Very large
@@ -176,15 +204,15 @@ contributors can judge whether a fix belongs here.
   Android versions the configured folder must be writable for the app; scoped-storage behaviour is not
   adapted to API 29+.
 - **Noise reduction.** The dedicated `noisereduce` stages are commented out in `StagePipeline`, so the
-  **Noise reduction** setting currently has no visible effect.
+  **Noise reduction** setting currently has no visible effect. Denoising that does happen is the
+  green-guided bilateral filter inside `ChromaFilter`.
 - **Exposure.** Output is often darker than the OEM JPEG; upstream reports range from about 0.5 to
   2 EV depending on device (issues #5, #7, #16). This is a characteristic of the tone curve, not a
   per-device defect.
-- **Tests.** JVM tests cover the lossless-JPEG decoder, `AtomicFile`, filename normalisation, TIFF tag
-  access, CFA patterns, block division, convolution, and histogram/gamma logic; device tests cover
-  output naming and locale handling, and `tools/dng-check` validates the container structure of sample
-  files. There are still no automated image-quality tests. Shader, GL-resource, and colour changes
-  still need testing on real devices with real DNGs.
+- **Tests.** JVM tests cover the parser and the pure helpers; device tests cover output naming and
+  locale handling. `tools/reference` can compare a render against an independent converter, but it is
+  manual and not part of CI, so there is no automated image-quality gate. Shader, GL-resource, and
+  colour changes still need testing on real devices with real DNGs.
 
 ## Upstream and F-Droid
 
@@ -199,10 +227,13 @@ contributors can judge whether a fix belongs here.
 ```
 app/                         Android application module
   src/main/java/             Java sources
-  src/main/res/raw/          GLSL shaders
+  src/main/res/raw/          GLSL shaders and shared includes
   src/main/res/xml/          Preference screen
-docs/                        Architecture and maintenance notes
+  src/test/                  JVM unit tests
+  src/androidTest/           Device instrumentation tests
+docs/                        Architecture and testing notes
 tools/dng-check/             Dev-only TIFF/DNG structure checker (Haskell, not shipped)
+tools/reference/             Docker reference renderer and image diff metrics (not shipped)
 .github/                     CI, issue templates, PR template
 ```
 
@@ -211,8 +242,7 @@ tools/dng-check/             Dev-only TIFF/DNG structure checker (Haskell, not s
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/TESTING.md`](docs/TESTING.md) for the JVM test
 suite and the device smoke test. Bug reports should include the device model, Android version,
 app version, reproduction steps, and `adb logcat` output from `DngParseService`, `DngParser`, and
-`DngScanJob`. A sample DNG is helpful when the issue is format-specific. Parser fixes should come with
-a sample file and a test; see the audit notes for the current coverage gaps.
+`DngScanJob`. A sample DNG is helpful when the issue is format-specific.
 
 ## License
 
