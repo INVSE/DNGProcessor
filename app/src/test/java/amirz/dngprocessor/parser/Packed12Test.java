@@ -141,13 +141,13 @@ public class Packed12Test {
     }
 
     @Test
-    public void rejectsTenBitSamples() {
+    public void rejectsUnsupportedBitDepth() {
         try {
             UncompressedReader.read(new byte[16], 0, 16,
-                    new int[] { 0 }, new int[] { 16 }, 4, 1, 1, 10, null);
+                    new int[] { 0 }, new int[] { 16 }, 4, 1, 1, 9, null);
             fail("expected ParseException");
         } catch (ParseException expected) {
-            // only 8, 12 and 16-bit uncompressed data is supported
+            // only 8, 10, 12, 14 and 16-bit uncompressed data is supported
         }
     }
 
