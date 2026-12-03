@@ -16,6 +16,8 @@
     <string name="pref_suffix_title">Добавлять суффикс</string>
     <string name="pref_suffix_desc">Добавлять DNGP к имени нового файла</string>
     <string name="pref_save_path_title">Папка сохранения</string>
+    <string name="pref_durable_write_title">Надёжная запись</string>
+    <string name="pref_durable_write_desc">Сбрасывать JPEG на диск перед переименованием. Отключение экономит до ~200 мс, но при внезапном отключении питания последний файл может пропасть.</string>
 
     <string name="category_saturation_map">Карта насыщенности</string>
     <string name="category_saturation_map_desc">Настройка интенсивности по оттенкам</string>

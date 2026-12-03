@@ -40,6 +40,10 @@ public class Preferences extends GlobalPreferences {
             new StringRef(R.string.pref_save_path,
                     R.string.pref_save_path_default);
 
+    public final BooleanRef durableWrite =
+            new BooleanRef(R.string.pref_durable_write,
+                    R.bool.pref_durable_write_default);
+
     /*
      * SATURATION
      */

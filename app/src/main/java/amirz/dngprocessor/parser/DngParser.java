@@ -372,7 +372,7 @@ public class DngParser {
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_SAVE);
         String savePath = Path.processedPath(pref.savePath.get(), mFile);
         try {
-            AtomicFile.write(new File(savePath), out ->
+            AtomicFile.write(new File(savePath), pref.durableWrite.get(), out ->
                     argbOutput.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out));
         } catch (IOException e) {
             Log.e(TAG, "Failed to write " + savePath, e);

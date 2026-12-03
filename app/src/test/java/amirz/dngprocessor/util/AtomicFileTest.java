@@ -65,6 +65,17 @@ public class AtomicFileTest {
     }
 
     @Test
+    public void writesWithoutDiskSync() throws Exception {
+        File dir = folder.newFolder("nosync");
+        File target = new File(dir, "image.jpg");
+
+        AtomicFile.write(target, false, writer("jpeg-bytes"));
+
+        assertArrayEquals(bytes("jpeg-bytes"), Files.readAllBytes(target.toPath()));
+        assertNoTempFiles(dir);
+    }
+
+    @Test
     public void missingDirectoryFailsWithoutCreatingAnything() throws Exception {
         File missing = new File(folder.getRoot(), "missing");
         File target = new File(missing, "image.jpg");

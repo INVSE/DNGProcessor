@@ -42,6 +42,12 @@
             android:title="@string/pref_save_path_title"
             android:defaultValue="@string/pref_save_path_default" />
 
+        <SwitchPreference
+            android:key="@string/pref_durable_write"
+            android:title="@string/pref_durable_write_title"
+            android:summary="@string/pref_durable_write_desc"
+            android:defaultValue="@bool/pref_durable_write_default" />
+
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/category_pipeline">
