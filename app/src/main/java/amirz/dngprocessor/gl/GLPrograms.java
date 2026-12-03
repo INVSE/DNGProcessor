@@ -28,9 +28,11 @@ public class GLPrograms extends GLResource {
     private final SquareModel mSquare = new SquareModel();
     private final Map<Integer, Integer> mPrograms = new HashMap<>();
     private final Map<String, Integer> mTextureBinds = new HashMap<>();
+    private final Map<String, Integer> mUniformLocations = new HashMap<>();
     private int mVertexShader = NO_VERTEX_SHADER;
     private int mNewTextureId;
     private int mProgramActive;
+    private int mPositionLocation = -1;
 
     private GLPrograms(ShaderLoader shaderLoader) {
         mShaderLoader = shaderLoader;
@@ -44,11 +46,12 @@ public class GLPrograms extends GLResource {
         int program = mPrograms.computeIfAbsent(fragmentRes, x -> createProgram(
                 mVertexShader, mShaderLoader.readRaw(x)));
 
-        glLinkProgram(program);
         glUseProgram(program);
         mProgramActive = program;
+        mPositionLocation = glGetAttribLocation(program, "vPosition");
 
         mTextureBinds.clear();
+        mUniformLocations.clear();
         mNewTextureId = 0;
     }
 
@@ -63,12 +66,32 @@ public class GLPrograms extends GLResource {
         int program = glCreateProgram();
         glAttachShader(program, vertex);
         glAttachShader(program, fragment);
+        glLinkProgram(program);
+
+        int[] status = new int[1];
+        glGetProgramiv(program, GL_LINK_STATUS, status, 0);
+        if (status[0] == GL_FALSE) {
+            throw new RuntimeException("Shader link error: " + glGetProgramInfoLog(program));
+        }
         return program;
     }
 
     public void draw() {
-        mSquare.draw(vPosition());
-        glFlush();
+        mSquare.begin(mPositionLocation);
+        mSquare.draw();
+        mSquare.end(mPositionLocation);
+    }
+
+    public void beginDraw() {
+        mSquare.begin(mPositionLocation);
+    }
+
+    public void drawOnly() {
+        mSquare.draw();
+    }
+
+    public void endDraw() {
+        mSquare.end(mPositionLocation);
     }
 
     public void drawBlocks(Texture tex) {
@@ -88,20 +111,25 @@ public class GLPrograms extends GLResource {
 
         BlockDivider divider = new BlockDivider(h, BLOCK_HEIGHT);
         int[] row = new int[2];
+        mSquare.begin(mPositionLocation);
         while (divider.nextBlock(row)) {
             glViewport(0, row[0], w, row[1]);
-            draw();
+            mSquare.draw();
+        }
+        mSquare.end(mPositionLocation);
 
-            if (format != -1) {
-                mFlushBuffer.position(0);
-                glReadPixels(0, row[0], 1, 1, format, type, mFlushBuffer);
-                int glError = glGetError();
-                if (glError != 0) {
-                    Log.d("GLPrograms", "GLError: " + glError);
-                    throw new RuntimeException("GLError " + glError);
-                }
+        if (format != -1) {
+            // One read after all blocks both synchronises the GPU and reports
+            // errors; a per-block read used to serialise every draw.
+            mFlushBuffer.position(0);
+            glReadPixels(0, 0, 1, 1, format, type, mFlushBuffer);
+            int glError = glGetError();
+            if (glError != 0) {
+                Log.d("GLPrograms", "GLError: " + glError);
+                throw new RuntimeException("GLError " + glError);
             }
         }
+        glFlush();
     }
 
     @Override
@@ -126,10 +154,6 @@ public class GLPrograms extends GLResource {
         }
 
         return shader;
-    }
-
-    private int vPosition() {
-        return glGetAttribLocation(mProgramActive, "vPosition");
     }
 
     @SuppressWarnings("ConstantConditions")
@@ -182,6 +206,12 @@ public class GLPrograms extends GLResource {
     }
 
     private int loc(String var) {
-        return glGetUniformLocation(mProgramActive, var);
+        Integer cached = mUniformLocations.get(var);
+        if (cached != null) {
+            return cached;
+        }
+        int location = glGetUniformLocation(mProgramActive, var);
+        mUniformLocations.put(var, location);
+        return location;
     }
 }

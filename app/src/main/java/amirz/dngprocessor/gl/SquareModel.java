@@ -28,13 +28,19 @@ class SquareModel {
         mVertexBuffer.position(0);
     }
 
-    void draw(int posHandle) {
+    void begin(int posHandle) {
         glEnableVertexAttribArray(posHandle);
         glVertexAttribPointer(
                 posHandle, COORDS_PER_VERTEX,
                 GL_FLOAT, false,
                 STRIDE, mVertexBuffer);
+    }
+
+    void draw() {
         glDrawArrays(GL_TRIANGLE_STRIP, 0, COORDS.length / 3);
+    }
+
+    void end(int posHandle) {
         glDisableVertexAttribArray(posHandle);
     }
 }
