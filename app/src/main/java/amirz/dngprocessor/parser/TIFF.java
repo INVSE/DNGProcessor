@@ -61,6 +61,7 @@ public class TIFF {
     public static final int TAG_ActiveArea = 50829;
     public static final int TAG_ForwardMatrix1 = 50964;
     public static final int TAG_ForwardMatrix2 = 50965;
+    public static final int TAG_OpcodeList1 = 51008;
     public static final int TAG_OpcodeList2 = 51009;
     public static final int TAG_OpcodeList3 = 51022;
     public static final int TAG_NoiseProfile = 51041;

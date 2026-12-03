@@ -60,6 +60,46 @@ public class DngParser {
      * a flat stream and are wrapped at the block row width, not at the JPEG's
      * own width (a CFA tile may be coded with several interleaved components).
      */
+
+    /**
+     * Applies DNG opcode lists in place to the decoded sample buffer. The
+     * opcode container is big-endian regardless of the TIFF byte order.
+     *
+     * <p>A file whose opcode list is malformed or uses an opcode this build
+     * cannot apply must still convert: such a list is logged and skipped
+     * instead of turning a working DNG into a parse failure.</p>
+     */
+    private static void applyOpcodeLists(SparseArray<TIFFTag> tags, byte[] raw,
+                                         SensorParams sensor, boolean applyGainMap) {
+        int[] ids = { TIFF.TAG_OpcodeList1, TIFF.TAG_OpcodeList2, TIFF.TAG_OpcodeList3 };
+        for (int n = 0; n < ids.length; n++) {
+            TIFFTag tag = tags.get(ids[n]);
+            if (tag == null) {
+                continue;
+            }
+            String name = "OpcodeList" + (n + 1);
+            try {
+                OpcodeList list = OpcodeList.parse(tag.getByteArray());
+                if (list.isEmpty()) {
+                    continue;
+                }
+                Log.w(TAG, name + ": ids " + list.ids());
+                if (list.isIdentity()) {
+                    Log.w(TAG, name + " is identity, skipped");
+                    continue;
+                }
+                String unsupported = list.unsupportedIds();
+                if (unsupported.length() > 0) {
+                    Log.w(TAG, name + " has opcodes this build does not apply: " + unsupported);
+                }
+                list.apply(raw, sensor.inputWidth, sensor.inputHeight,
+                        sensor.blackLevelPattern, sensor.whiteLevel, applyGainMap);
+            } catch (RuntimeException e) {
+                Log.w(TAG, name + " ignored: " + e.getMessage());
+            }
+        }
+    }
+
     private static byte[] readLosslessJpeg(ByteBuffer wrap, SparseArray<TIFFTag> tags,
                                            int width, int height) {
         TIFFTag sppTag = tags.get(TIFF.TAG_SamplesPerPixel);
@@ -374,28 +414,7 @@ public class DngParser {
         sensor.outputOffsetY = crop[1];
         Bitmap argbOutput = Bitmap.createBitmap(crop[2], crop[3], Bitmap.Config.ARGB_8888);
 
-        TIFFTag Op2 = tags.get(TIFF.TAG_OpcodeList2);
-        if (Op2 != null) {
-            Object[] opParsed = OpParser.parseAll(Op2.getByteArray());
-            OpParser.GainMap[] mapPlanes = new OpParser.GainMap[4];
-
-            for (Object o : opParsed) {
-                Log.e(TAG, "Parsed opcode: " + o.toString());
-                if (o instanceof OpParser.GainMap) {
-                    OpParser.GainMap mapPlane = (OpParser.GainMap) o;
-                    mapPlanes[(mapPlane.top << 1) | mapPlane.left] = mapPlane;
-                }
-            }
-
-            if (mapPlanes[0] != null && mapPlanes[1] != null
-                    && mapPlanes[2] != null && mapPlanes[3] != null) {
-                sensor.gainMapSize = new int[] { mapPlanes[0].mapPointsH, mapPlanes[0].mapPointsV };
-                sensor.gainMap = new float[sensor.gainMapSize[0] * sensor.gainMapSize[1] * 4];
-                for (int i = 0; i < sensor.gainMap.length; i++) {
-                    sensor.gainMap[i] = mapPlanes[i % 4].px[i / 4];
-                }
-            }
-        }
+        applyOpcodeLists(tags, rawImageInput, sensor, pref.gainMap.get());
 
         ProcessParams process = ProcessParams.getPreset(Preferences.postProcess());
         process.saturationMap = new float[] {
@@ -419,11 +438,6 @@ public class DngParser {
         DeviceMap.Device device = DeviceMap.get(modelTag == null ? "" : modelTag.toString());
         device.sensorCorrection(tags, sensor);
         device.processCorrection(tags, process);
-
-        if (!pref.gainMap.get()) {
-            sensor.gainMap = null;
-            sensor.gainMapSize = null;
-        }
 
         if (sensor.calibrationTransform1 == null || sensor.calibrationTransform2 == null) {
             sensor.calibrationTransform1 = DIAGONAL;

@@ -45,6 +45,14 @@ All notable changes to this fork are documented here. The format follows
 
 ### Added
 
+- DNG opcode lists 1-3 are parsed with their real container layout: big-endian, a uint32 count and
+  16-byte opcode headers, independent of the TIFF byte order. `parser/OpcodeList` understands
+  GainMap, FixVignetteRadial, FixBadPixelsConstant/List, DeltaPerRow/Column, ScalePerRow/Column,
+  MapTable, MapPolynomial and WarpRectilinear, with strict bounds checks. Gain maps and vignette are
+  applied on the decoded samples instead of through a float16 texture built from four `OpcodeList2`
+  entries, so a single-plane map works too. A malformed or unsupported list is logged and skipped, so a
+  DNG that converted before still converts. `parser/OpParser` is removed. Covered by 14 JVM tests.
+
 - Green-guided 5x5 bilateral denoise in linear sensor RGB: flat areas are
   averaged for both luma and chroma, while real edges keep the original green
   and only get median chroma cleanup.
