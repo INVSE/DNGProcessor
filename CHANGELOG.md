@@ -17,7 +17,8 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 - LinearRaw continues to use the newer `StagePipeline` (`29a188b` architecture) with a pass-through
   sensor-RGB → xyY conversion. The two paths are selected by photometric interpretation.
 - Restored the upstream **Exposure fusion** default (**on**) for the LinearRaw `StagePipeline`. The
-  fork had changed it to **off**, which flattened the tone curve and lifted shadows.
+  fork had changed it to **off**, which produced a darker, more contrasty render with less shadow
+  lift, not the flatter, brighter result the change was meant to give.
 - Removed the fork-only Sony SOG05 neutral correction. It shifted red and blue by small amounts and
   broke 1:1 colour parity with upstream; the SOG05 now uses the generic device profile.
 
