@@ -23,8 +23,8 @@ around the tone curve were replaced, and output is written atomically. The colou
 ACR3 tone curve are still upstream's. Every change is listed under
 [Changes in this fork](#changes-in-this-fork).
 
-Versions are `<year>.<release>`: this build is `26.1` (`versionCode` 7), and the next release in 2026
-will be `26.2`. The launcher name is **DNG Processor 26**; the application ID stays
+Versions are `26 v<MMDD>` with a date-based `versionCode` (`YYMMDD`): this build is `26 v1203`
+(`versionCode` 261203). The launcher name is **DNG Processor 26**; the application ID stays
 `amirz.dngprocessor`, so the app still replaces an installed upstream build and keeps its settings.
 The project is distributed as source and CI-built debug APKs, not through an app store. Upstream's
 last tagged release is `v5` (2019), which is also the version F-Droid builds; see
