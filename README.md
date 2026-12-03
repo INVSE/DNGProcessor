@@ -127,8 +127,10 @@ upstream (`amirz.dngprocessor`), so a properly signed release can replace the up
   `byte[]` texture upload path writes rows in bounded batches.
 - The sensor-linearisation shader clamps its output and uses `highp` only when the driver exposes
   `GL_FRAGMENT_PRECISION_HIGH`.
-- JVM unit tests cover the lossless-JPEG decoder (synthetic streams plus a real Pixel 4a tile) and the
-  atomic output helper.
+- JVM unit tests cover the lossless-JPEG decoder (synthetic streams plus a real Pixel 4a tile), the
+  atomic output helper, filename normalisation, TIFF tags, CFA patterns, block division, convolution,
+  and histogram/gamma behaviour. Device instrumentation tests cover output-path naming and language
+  persistence.
 - A standalone dev-only checker, [`tools/dng-check`](tools/dng-check/README.md), validates TIFF/DNG
   structure and metadata with an independent Haskell reader and flags valid features the app parser does
   not handle. It is built and tested in CI and is not shipped in the APK.
@@ -144,15 +146,24 @@ handling, plus the precision guard in the first-stage shader.
 These are properties of the current code, not device-specific bugs. They are documented so users and
 contributors can judge whether a fix belongs here.
 
-- **Parser coverage.** The reader accepts little-endian CFA DNGs with uncompressed 16-bit strips
-  (`Compression` 1) or lossless JPEG (`Compression` 7) strips or tiles. Lossless JPEG may interleave
-  several components per JPEG pixel; samples are reassembled into the block row. Other compression
-  values and `SamplesPerPixel` > 1 (LinearRaw) are rejected with a parse error. `ActiveArea`,
-  `DefaultScale`, `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted, and packed 12-bit
-  uncompressed samples are not supported (12-bit lossless JPEG is).
-- **Metadata assumptions.** A single-value `BlackLevel` is not expanded to a 2×2 pattern, `AsShotWhiteXY`
-  is unsupported, and some calibration illuminants fall outside the whitelist. Such files can fail to
-  load despite being valid DNGs.
+- **Parser coverage.** The reader accepts little-endian CFA and LinearRaw DNGs. Uncompressed data
+  (`Compression` 1) may be 8, 10, 12, 14 or 16-bit and use strips or, for LinearRaw, tiles; packed
+  samples follow the TIFF 6.0 most-significant-bits-first layout, with each row starting on a byte
+  boundary. Lossless JPEG (`Compression` 7, SOF3) strips or tiles are decoded for both layouts, and a
+  block may interleave several components per JPEG pixel. LinearRaw
+  (`PhotometricInterpretation` 34892, `SamplesPerPixel` 3) is read as interleaved camera-native RGB and
+  the pipeline skips green interpolation and demosaic. CMYK LinearRaw and packed LinearRaw are rejected
+  with a parse error, as are other compression values, `SamplesPerPixel` > 1 for CFA data, and other
+  photometric interpretations. `ActiveArea` sets the default crop and `BlackLevelRepeatDim` is
+  expanded; `DefaultScale` is not interpreted. Opcode lists 1-3 are read: gain maps, radial vignette,
+  bad-pixel lists, per-row/column deltas and scales, map tables and polynomials are applied, while a
+  non-identity warp, fisheye and `TrimBounds` are skipped with a log entry. Opcode lists are not applied
+  to LinearRaw, where their CFA-order black levels and scalar white level do not describe interleaved
+  RGB; the skip is logged.
+- **Metadata assumptions.** A missing `WhiteLevel` falls back to `BitsPerSample`, a single `BlackLevel`
+  value or `BlackLevelRepeatDim` block is expanded to the four CFA positions, and `AsShotWhiteXY` is
+  accepted when `AsShotNeutral` is absent. An unknown calibration illuminant uses `ColorMatrix1`
+  without interpolation, so such files may render slightly off. `DefaultScale` is not interpreted.
 - **Output errors are reported, not silent.** JPEG encoding goes to a temporary file next to the target
   and is renamed into place only after a successful encode. A failed write deletes the temporary file and
   surfaces through the existing error toast, so a partial JPEG cannot remain at the output path.
@@ -169,9 +180,11 @@ contributors can judge whether a fix belongs here.
 - **Exposure.** Output is often darker than the OEM JPEG; upstream reports range from about 0.5 to
   2 EV depending on device (issues #5, #7, #16). This is a characteristic of the tone curve, not a
   per-device defect.
-- **Tests.** JVM tests cover the lossless-JPEG decoder and `AtomicFile`, and `tools/dng-check` validates
-  the container structure of sample files; there are no automated image-quality tests. Shader,
-  GL-resource, and colour changes still need testing on real devices with real DNGs.
+- **Tests.** JVM tests cover the lossless-JPEG decoder, `AtomicFile`, filename normalisation, TIFF tag
+  access, CFA patterns, block division, convolution, and histogram/gamma logic; device tests cover
+  output naming and locale handling, and `tools/dng-check` validates the container structure of sample
+  files. There are still no automated image-quality tests. Shader, GL-resource, and colour changes
+  still need testing on real devices with real DNGs.
 
 ## Upstream and F-Droid
 

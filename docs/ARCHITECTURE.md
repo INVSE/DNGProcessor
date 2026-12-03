@@ -36,8 +36,11 @@ The original RAW is not modified unless **Delete original** is enabled. The outp
 | `parser/ByteReader` | Reads the content URI into memory and builds an `ExifInterface`. |
 | `parser/TagParser`, `parser/TIFF`, `parser/TIFFTag` | Minimal TIFF/IFD reader. |
 | `parser/DngParser` | Extracts sensor metadata, device overrides, runs the pipeline, writes JPEG/EXIF. |
-| `parser/OpParser` | Reads `OpcodeList2` gain-map entries. |
+| `parser/OpcodeList` | Parses DNG opcode lists 1-3 (big-endian container) and applies gain, vignette, bad-pixel, line and table opcodes to the decoded samples. |
 | `parser/LosslessJpeg` | Decodes SOF3 lossless JPEG blocks for `Compression = 7` DNGs. |
+| `parser/UncompressedReader` | Expands uncompressed CFA strips (8/10/12/14/16-bit, packed as in TIFF 6.0) into the 16-bit pipeline buffer. |
+| `parser/LinearRawReader` | Expands interleaved uncompressed LinearRaw RGB from strips or tiles into the same buffer. |
+| `parser/RawLevels` | Expands `BlackLevel`/`BlackLevelRepeatDim` to the CFA or per-channel block and derives a neutral from `AsShotWhiteXY`. |
 | `util/AtomicFile` | Writes JPEG output through a temporary sibling and renames it into place. |
 | `pipeline/StagePipeline` | Owns the ordered list of GPU stages and the stage-to-stage texture map. |
 | `pipeline/GLBlockProcessing` | Renders the final image block by block and reads it into the output bitmap. |
@@ -55,6 +58,10 @@ new texture; later stages read earlier textures through `StageMap`.
    correction.
 3. **ToIntermediate** — interpolates red/blue against green, applies white balance, reconstructs
    highlights, converts sensor RGB to XYZ and then xyY.
+   For LinearRaw, `PreProcess` writes the three-channel sensor RGB texture itself (per-channel black
+   and white levels, gain map, the same highlight reconstruction); `GreenDemosaic` and
+   `ToIntermediate` are not added to the stage list, and `ChromaFilter` reads the `PreProcess`
+   texture instead.
 4. **EdgeMirror** — mirrors borders so later blurs do not sample invalid data.
 5. **DoubleExpose / Laplace / Merge** — optional exposure fusion: two virtual exposures, a Laplacian
    pyramid, and weighted recombination of detail.
@@ -64,8 +71,9 @@ new texture; later stages read earlier textures through `StageMap`.
 9. **BlurLCE** — multi-scale local contrast enhancement on the luminance channel.
 10. **ToneMap** — xyY → XYZ → ProPhoto → sRGB, saturation mapping, ACR3 tone curve, sRGB encoding, dithering.
 
-Rendering uses 48-row tiles. Intermediate textures are FP16; the final image is ARGB_8888 and is read back
-with `glReadPixels` block by block.
+Rendering uses 48-row tiles. Intermediate textures are FP16; the final image is ARGB_8888 and is read
+back with `glReadPixels` block by block, converted from RGBA to ARGB, and written directly into the
+bitmap with `Bitmap.setPixels`. This avoids a second full-size `int[]` for the output image.
 
 ## DNG coverage
 
@@ -75,20 +83,27 @@ The parser reads the following tags:
 - CFA pattern and black/white levels.
 - Calibration illuminants, camera calibration matrices, colour matrices, forward matrices.
 - `AsShotNeutral`, `NoiseProfile` (parsed), `DefaultCropOrigin/Size`.
-- `OpcodeList2` gain map (four planes required).
+- `OpcodeList1/2/3`: gain maps, radial vignette, bad-pixel constant and lists, per-row/column deltas and scales, `MapTable` and `MapPolynomial`. `WarpRectilinear` is parsed and used only when it is the identity; fisheye, `TrimBounds` and `WarpRectilinear2` are parsed and skipped.
 - `Model`, plus EXIF fields such as focal length, aperture, exposure time, and ISO.
 
 Known limitations:
 
-- Uncompressed 16-bit strips (`Compression` 1) and lossless JPEG (`Compression` 7, SOF3) strips or
-  tiles are supported. A lossless JPEG block may interleave several components per JPEG pixel; the
-  decoded samples are a flat row-major stream wrapped at the block row width. Other compression values
-  and `SamplesPerPixel` > 1 (LinearRaw) are rejected. `ActiveArea`, `DefaultScale`,
-  `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted; packed 12-bit uncompressed samples are
-  not supported (12-bit lossless JPEG is).
-- A single-value `BlackLevel` is not expanded to a 2×2 pattern.
+- Uncompressed (`Compression` 1) and lossless JPEG (`Compression` 7, SOF3) strips or tiles are
+  supported. Uncompressed samples may be 8, 10, 12, 14 or 16-bit; packed samples use the TIFF 6.0
+  most-significant-bits-first layout with a byte-aligned row start. A lossless JPEG block may
+  interleave several components per JPEG pixel; the decoded samples are a flat row-major stream
+  wrapped at the block row width. LinearRaw (`PhotometricInterpretation` 34892,
+  `SamplesPerPixel` 3) is decoded as interleaved RGB and bypasses the demosaic stages; CMYK and packed
+  LinearRaw are rejected. Other compression values, `SamplesPerPixel` > 1 for CFA data, and other
+  photometric interpretations are rejected. `ActiveArea` sets the default crop and
+  `BlackLevelRepeatDim` is expanded, but `DefaultScale` is not interpreted. A non-identity
+  `WarpRectilinear`, fisheye, `TrimBounds` and `WarpRectilinear2` are skipped with a log entry rather
+  than applied. Opcode values are evaluated against the decoded samples, so for a file with a
+  `LinearizationTable` OpcodeList1 runs after the table expansion instead of before it. Opcode lists
+  are skipped entirely for LinearRaw.
+- LinearRaw carries per-channel black/white levels; a `BlackLevelRepeatDim` other than 1×1 is
+  rejected. Opcode lists are not applied, so vignette and gain corrections embedded there are lost.
 - Only little-endian (`II`) TIFF files are accepted.
-- `AsShotWhiteXY` is not supported; `AsShotNeutral` is required.
 
 These are parser limitations, not camera-specific bugs. Improvements should include tests and real sample
 files.
@@ -110,12 +125,19 @@ not listed.
 
 ## Output
 
-`DngParser` writes a JPEG at quality 95 through `util/AtomicFile`: the bitmap is encoded into a
-temporary file in the output directory and renamed over the final path only after the encoder returns
-true. A failed encode or write deletes the temporary file and throws, so the final path never contains a
-partial JPEG. After the rename, `DngParser` copies a small set of EXIF fields (orientation, date/time,
-make/model, software, resolution), optionally writes focal length/aperture/exposure/ISO, and asks
-MediaStore to index the final file. Output naming is handled by `util/Path`.
+`DngParser` encodes the bitmap at quality 95 into a private cache JPEG first, writes EXIF there, and
+then copies the finished file to the output path through `util/AtomicFile`. Working in the cache keeps
+`ExifInterface` independent of external-storage read permissions and avoids reopening the final file.
+`AtomicFile` still writes a temporary sibling and renames over the final path only after the copy
+returns true; a failed encode, metadata write, or copy deletes the temporary file and throws, so the
+final path never contains a partial JPEG. EXIF includes orientation, date/time original, make/model,
+software, resolution, focal length, aperture, exposure time, ISO, flash, metering, white balance, lens
+and GPS when the DNG carries them. Output naming is handled by `util/Path`.
+
+Memory: the full DNG file buffer is released after the TIFF tags and raw samples are copied out, and
+the raw array is dropped after its one-time texture upload. The original file bytes are not needed by
+the pipeline, and `ExifInterface` keeps its parsed metadata independently, which keeps the peak below
+the sum of the file, raw array, bitmap, and GL textures.
 
 ## Resources and localization
 

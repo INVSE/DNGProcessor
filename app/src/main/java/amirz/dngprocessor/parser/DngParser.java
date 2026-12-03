@@ -10,8 +10,13 @@ import android.util.Rational;
 import android.util.SparseArray;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 import amirz.dngprocessor.pipeline.StagePipeline;
 import amirz.dngprocessor.util.AtomicFile;
@@ -48,20 +53,59 @@ public class DngParser {
     }
 
     /**
+     * Applies DNG opcode lists in place to the decoded sample buffer. The
+     * opcode container is big-endian regardless of the TIFF byte order.
+     *
+     * <p>A file whose opcode list is malformed or uses an opcode this build
+     * cannot apply must still convert: such a list is logged and skipped
+     * instead of turning a working DNG into a parse failure.</p>
+     */
+    private static void applyOpcodeLists(SparseArray<TIFFTag> tags, byte[] raw,
+                                         SensorParams sensor, boolean applyGainMap) {
+        int[] ids = { TIFF.TAG_OpcodeList1, TIFF.TAG_OpcodeList2, TIFF.TAG_OpcodeList3 };
+        for (int n = 0; n < ids.length; n++) {
+            TIFFTag tag = tags.get(ids[n]);
+            if (tag == null) {
+                continue;
+            }
+            String name = "OpcodeList" + (n + 1);
+            try {
+                OpcodeList list = OpcodeList.parse(tag.getByteArray());
+                if (list.isEmpty()) {
+                    continue;
+                }
+                Log.w(TAG, name + ": ids " + list.ids());
+                if (list.isIdentity()) {
+                    Log.w(TAG, name + " is identity, skipped");
+                    continue;
+                }
+                String unsupported = list.unsupportedIds();
+                if (unsupported.length() > 0) {
+                    Log.w(TAG, name + " has opcodes this build does not apply: " + unsupported);
+                }
+                list.apply(raw, sensor.inputWidth, sensor.inputHeight,
+                        sensor.blackLevelPattern, sensor.whiteLevel, applyGainMap);
+            } catch (RuntimeException e) {
+                Log.w(TAG, name + " ignored: " + e.getMessage());
+            }
+        }
+    }
+
+    /**
      * Decodes tiled or strip-based lossless JPEG (Compression = 7) into the
      * little-endian 16-bit buffer the pipeline expects. Strips are treated as
      * full-width blocks, tiles as a regular grid of TileWidth x TileLength
      * blocks; both share the same block-copy path. The decoded JPEG samples are
      * a flat stream and are wrapped at the block row width, not at the JPEG's
      * own width (a CFA tile may be coded with several interleaved components).
+     *
+     * @param samplesPerPixel samples per pixel the block grid is assembled for:
+     *                        one for CFA, three for LinearRaw RGB
      */
     private static byte[] readLosslessJpeg(ByteBuffer wrap, SparseArray<TIFFTag> tags,
-                                           int width, int height) {
-        TIFFTag sppTag = tags.get(TIFF.TAG_SamplesPerPixel);
-        int samplesPerPixel = sppTag != null ? sppTag.getInt() : 1;
-        if (samplesPerPixel != 1) {
-            throw new ParseException("Lossless JPEG DNG with " + samplesPerPixel
-                    + " samples per pixel is not supported");
+                                           int width, int height, int samplesPerPixel) {
+        if (samplesPerPixel < 1) {
+            throw new ParseException("Invalid DNG SamplesPerPixel " + samplesPerPixel);
         }
 
         int[] offsets;
@@ -161,6 +205,71 @@ public class DngParser {
         return out;
     }
 
+    /**
+     * Reads uncompressed samples. CFA data is strip-based in this build;
+     * LinearRaw may use strips or the tile grid the lossless JPEG reader also
+     * accepts.
+     */
+    private byte[] readUncompressed(ByteBuffer wrap, SparseArray<TIFFTag> tags,
+                                    SensorParams sensor, int samplesPerPixel,
+                                    int bitsPerSample) {
+        int base = wrap.arrayOffset();
+        int limit = base + wrap.limit();
+        TIFFTag linearizationTag = tags.get(TIFF.TAG_LinearizationTable);
+        int[] linearizationTable = linearizationTag != null
+                ? linearizationTag.getIntArray() : null;
+
+        if (sensor.linearRaw) {
+            int blockWidth = sensor.inputWidth;
+            int blockHeight = sensor.inputHeight;
+            int[] offsets;
+            int[] byteCounts;
+
+            TIFFTag tileOffsets = tags.get(TIFF.TAG_TileOffsets);
+            TIFFTag tileByteCounts = tags.get(TIFF.TAG_TileByteCounts);
+            if (tileOffsets != null && tileByteCounts != null) {
+                offsets = tileOffsets.getIntArray();
+                byteCounts = tileByteCounts.getIntArray();
+                TIFFTag tileWidth = tags.get(TIFF.TAG_TileWidth);
+                TIFFTag tileLength = tags.get(TIFF.TAG_TileLength);
+                if (tileWidth == null || tileLength == null) {
+                    throw new ParseException("Tiled DNG is missing TileWidth or TileLength");
+                }
+                blockWidth = tileWidth.getInt();
+                blockHeight = tileLength.getInt();
+            } else {
+                offsets = getTag(tags, TIFF.TAG_StripOffsets).getIntArray();
+                byteCounts = getTag(tags, TIFF.TAG_StripByteCounts).getIntArray();
+                if (offsets.length != byteCounts.length) {
+                    throw new ParseException("StripOffsets was not equal to StripByteCounts");
+                }
+                TIFFTag rowsTag = tags.get(TIFF.TAG_RowsPerStrip);
+                int rows = rowsTag != null ? rowsTag.getInt() : 0;
+                if (rows > 0 && rows < sensor.inputHeight) {
+                    blockHeight = rows;
+                }
+            }
+
+            return LinearRawReader.read(wrap.array(), base, limit, offsets, byteCounts,
+                    sensor.inputWidth, sensor.inputHeight, blockWidth, blockHeight,
+                    samplesPerPixel, bitsPerSample, linearizationTable);
+        }
+
+        int[] stripOffsets = getTag(tags, TIFF.TAG_StripOffsets).getIntArray();
+        int[] stripByteCounts = getTag(tags, TIFF.TAG_StripByteCounts).getIntArray();
+        if (stripOffsets.length != stripByteCounts.length) {
+            throw new ParseException("StripOffsets was not equal to StripByteCounts");
+        }
+
+        TIFFTag rowsTag = tags.get(TIFF.TAG_RowsPerStrip);
+        int rowsPerStrip = rowsTag != null ? rowsTag.getInt() : sensor.inputHeight;
+
+        return UncompressedReader.read(wrap.array(), base, limit,
+                stripOffsets, stripByteCounts,
+                sensor.inputWidth, sensor.inputHeight, rowsPerStrip,
+                bitsPerSample, linearizationTable);
+    }
+
     public void run() {
         NotifHandler.progress(mContext, 1, 0);
 
@@ -218,38 +327,106 @@ public class DngParser {
         TIFFTag compressionTag = tags.get(TIFF.TAG_Compression);
         int compression = compressionTag != null ? compressionTag.getInt() : 1;
 
+        TIFFTag photometricTag = tags.get(TIFF.TAG_PhotometricInterpretation);
+        int photometric = photometricTag != null
+                ? photometricTag.getInt() : TIFF.PHOTOMETRIC_CFA;
+        // LinearRaw is already demosaiced camera-native colour: three samples
+        // per pixel and no CFA pattern. Everything after the sample buffer
+        // differs from the Bayer path, so the flag travels in SensorParams.
+        sensor.linearRaw = photometric == TIFF.PHOTOMETRIC_LINEAR_RAW;
+        if (!sensor.linearRaw && photometricTag != null
+                && photometric != TIFF.PHOTOMETRIC_CFA) {
+            throw new ParseException("Unsupported DNG photometric interpretation "
+                    + photometric + " (only CFA and LinearRaw are supported)");
+        }
+
+        TIFFTag bitsTag = tags.get(TIFF.TAG_BitsPerSample);
+        int bitsPerSample = bitsTag != null ? bitsTag.getInt() : 16;
+        if (bitsTag != null) {
+            for (int bits : bitsTag.getIntArray()) {
+                if (bits != bitsPerSample) {
+                    throw new ParseException("DNG has mixed BitsPerSample values");
+                }
+            }
+        }
+
+        TIFFTag sppTag = tags.get(TIFF.TAG_SamplesPerPixel);
+        int samplesPerPixel = sppTag != null ? sppTag.getInt() : 1;
+        int decodedSamplesPerPixel = sensor.linearRaw ? LinearRawReader.CHANNELS : 1;
+        if (sensor.linearRaw) {
+            LinearRawReader.checkSamplesPerPixel(samplesPerPixel);
+        } else if (samplesPerPixel != 1) {
+            throw new ParseException("CFA DNG with SamplesPerPixel="
+                    + samplesPerPixel + " is not supported");
+        }
+
         byte[] rawImageInput;
         if (compression == 1) {
-            // Uncompressed strips: unchanged from the original parser.
-            int[] stripOffsets = getTag(tags, TIFF.TAG_StripOffsets).getIntArray();
-            int[] stripByteCounts = getTag(tags, TIFF.TAG_StripByteCounts).getIntArray();
-
-            if (stripOffsets.length != stripByteCounts.length) {
-                throw new RuntimeException("StripOffsets was not equal to StripByteCounts");
-            }
-
-            sensor.inputStride = stripByteCounts[0];
-
-            rawImageInput = new byte[sensor.inputWidth * sensor.inputHeight * 2];
-            int rawImageOffset = 0;
-            for (int i = 0; i < stripOffsets.length; i++) {
-                ((ByteBuffer) wrap.position(stripOffsets[i]))
-                        .get(rawImageInput, rawImageOffset, stripByteCounts[i]);
-                rawImageOffset += stripByteCounts[i];
-            }
+            rawImageInput = readUncompressed(wrap, tags, sensor, samplesPerPixel,
+                    bitsPerSample);
+            sensor.inputStride = sensor.inputWidth * decodedSamplesPerPixel * 2;
         } else if (compression == 7) {
-            rawImageInput = readLosslessJpeg(wrap, tags, sensor.inputWidth, sensor.inputHeight);
-            sensor.inputStride = sensor.inputWidth * 2;
+            rawImageInput = readLosslessJpeg(wrap, tags, sensor.inputWidth, sensor.inputHeight,
+                    decodedSamplesPerPixel);
+            sensor.inputStride = sensor.inputWidth * decodedSamplesPerPixel * 2;
         } else {
             throw new ParseException("Unsupported DNG compression " + compression);
         }
 
-        sensor.cfaVal = getTag(tags, TIFF.TAG_CFAPattern).getByteArray();
-        sensor.cfa = CFAPattern.get(sensor.cfaVal);
-        sensor.blackLevelPattern = getTag(tags, TIFF.TAG_BlackLevel).getIntArray();
-        sensor.whiteLevel = getTag(tags, TIFF.TAG_WhiteLevel).getInt();
-        sensor.referenceIlluminant1 = getTag(tags, TIFF.TAG_CalibrationIlluminant1).getInt();
-        sensor.referenceIlluminant2 = getTag(tags, TIFF.TAG_CalibrationIlluminant2).getInt();
+        TIFFTag blackLevelTag = tags.get(TIFF.TAG_BlackLevel);
+        TIFFTag repeatDimTag = tags.get(TIFF.TAG_BlackLevelRepeatDim);
+        TIFFTag whiteLevelTag = tags.get(TIFF.TAG_WhiteLevel);
+        int defaultWhiteLevel = (1 << bitsPerSample) - 1;
+        if (sensor.linearRaw) {
+            // A demosaiced image has no 2x2 CFA block: levels are per RGB sample.
+            int[] repeatDim = repeatDimTag != null ? repeatDimTag.getIntArray() : null;
+            if (repeatDim != null && repeatDim.length >= 2
+                    && (long) repeatDim[0] * repeatDim[1] != 1) {
+                throw new ParseException("LinearRaw with a "
+                        + repeatDim[0] + "x" + repeatDim[1]
+                        + " BlackLevelRepeatDim is not supported");
+            }
+            sensor.channelBlackLevel = RawLevels.expandChannelLevel(
+                    blackLevelTag != null ? blackLevelTag.getIntArray() : null,
+                    LinearRawReader.CHANNELS, 0);
+            sensor.channelWhiteLevel = RawLevels.expandChannelLevel(
+                    whiteLevelTag != null ? whiteLevelTag.getIntArray() : null,
+                    LinearRawReader.CHANNELS, defaultWhiteLevel);
+            for (int c = 0; c < LinearRawReader.CHANNELS; c++) {
+                if (sensor.channelWhiteLevel[c] <= sensor.channelBlackLevel[c]) {
+                    throw new ParseException("WhiteLevel " + sensor.channelWhiteLevel[c]
+                            + " is not above black level " + sensor.channelBlackLevel[c]);
+                }
+            }
+            // Keep the scalar field meaningful for logging and the opcode path.
+            sensor.whiteLevel = Math.max(sensor.channelWhiteLevel[0],
+                    Math.max(sensor.channelWhiteLevel[1], sensor.channelWhiteLevel[2]));
+            sensor.cfa = -1;
+        } else {
+            sensor.cfaVal = getTag(tags, TIFF.TAG_CFAPattern).getByteArray();
+            sensor.cfa = CFAPattern.get(sensor.cfaVal);
+            if (sensor.cfa < 0) {
+                throw new ParseException("Unsupported CFA pattern "
+                        + Arrays.toString(sensor.cfaVal));
+            }
+            sensor.blackLevelPattern = RawLevels.expandBlackLevel(
+                    blackLevelTag != null ? blackLevelTag.getIntArray() : null,
+                    repeatDimTag != null ? repeatDimTag.getIntArray() : null);
+            sensor.whiteLevel = whiteLevelTag != null
+                    ? whiteLevelTag.getInt() : defaultWhiteLevel;
+            for (int level : sensor.blackLevelPattern) {
+                if (sensor.whiteLevel <= level) {
+                    throw new ParseException("WhiteLevel " + sensor.whiteLevel
+                            + " is not above black level " + level);
+                }
+            }
+        }
+
+        TIFFTag illuminant1Tag = tags.get(TIFF.TAG_CalibrationIlluminant1);
+        TIFFTag illuminant2Tag = tags.get(TIFF.TAG_CalibrationIlluminant2);
+        sensor.referenceIlluminant1 = illuminant1Tag != null ? illuminant1Tag.getInt() : 0;
+        sensor.referenceIlluminant2 = illuminant2Tag != null
+                ? illuminant2Tag.getInt() : sensor.referenceIlluminant1;
         TIFFTag CC1 = tags.get(TIFF.TAG_CameraCalibration1);
         TIFFTag CC2 = tags.get(TIFF.TAG_CameraCalibration2);
         if (CC1 != null && CC2 != null) {
@@ -257,7 +434,21 @@ public class DngParser {
             sensor.calibrationTransform2 = CC2.getFloatArray();
         }
         sensor.colorMatrix1 = getTag(tags, TIFF.TAG_ColorMatrix1).getFloatArray();
-        sensor.colorMatrix2 = getTag(tags, TIFF.TAG_ColorMatrix2).getFloatArray();
+        if (sensor.colorMatrix1.length < 9) {
+            throw new ParseException("ColorMatrix1 has " + sensor.colorMatrix1.length
+                    + " values, expected 9");
+        }
+        TIFFTag colorMatrix2Tag = tags.get(TIFF.TAG_ColorMatrix2);
+        if (colorMatrix2Tag != null) {
+            sensor.colorMatrix2 = colorMatrix2Tag.getFloatArray();
+            if (sensor.colorMatrix2.length < 9) {
+                throw new ParseException("ColorMatrix2 has " + sensor.colorMatrix2.length
+                        + " values, expected 9");
+            }
+        } else {
+            // A single-illuminant profile is valid; reuse the first matrix.
+            sensor.colorMatrix2 = Arrays.copyOf(sensor.colorMatrix1, 9);
+        }
         if (pref.forwardMatrix.get()) {
             TIFFTag fm1 = tags.get(TIFF.TAG_ForwardMatrix1);
             TIFFTag fm2 = tags.get(TIFF.TAG_ForwardMatrix2);
@@ -266,12 +457,38 @@ public class DngParser {
                 sensor.forwardTransform2 = fm2.getFloatArray();
             }
         }
-        Rational[] asShotNeutral = getTag(tags, TIFF.TAG_AsShotNeutral).getRationalArray();
-        sensor.neutralColorPoint = new float[] {
-                asShotNeutral[0].floatValue(),
-                asShotNeutral[1].floatValue(),
-                asShotNeutral[2].floatValue()
-        };
+        TIFFTag asShotNeutralTag = tags.get(TIFF.TAG_AsShotNeutral);
+        if (asShotNeutralTag != null) {
+            Rational[] asShotNeutral = asShotNeutralTag.getRationalArray();
+            if (asShotNeutral.length < 3
+                    || asShotNeutral[0] == null || asShotNeutral[1] == null
+                    || asShotNeutral[2] == null) {
+                throw new ParseException("AsShotNeutral has fewer than 3 values");
+            }
+            float red = asShotNeutral[0].floatValue();
+            float green = asShotNeutral[1].floatValue();
+            float blue = asShotNeutral[2].floatValue();
+            if (!(red > 0f) || !(green > 0f) || !(blue > 0f)) {
+                throw new ParseException("AsShotNeutral contains a non-positive value");
+            }
+            sensor.neutralColorPoint = new float[]{red, green, blue};
+        } else {
+            TIFFTag whiteXYTag = tags.get(TIFF.TAG_AsShotWhiteXY);
+            if (whiteXYTag == null) {
+                throw new ParseException(
+                        "DNG has neither AsShotNeutral nor AsShotWhiteXY");
+            }
+            float[] xy = whiteXYTag.getFloatArray();
+            if (xy.length < 2) {
+                throw new ParseException("AsShotWhiteXY has fewer than 2 values");
+            }
+            sensor.neutralColorPoint =
+                    RawLevels.neutralFromWhiteXY(xy[0], xy[1], sensor.colorMatrix1);
+            if (sensor.neutralColorPoint == null) {
+                throw new ParseException("Cannot derive the camera neutral from AsShotWhiteXY "
+                        + xy[0] + "," + xy[1]);
+            }
+        }
 
         TIFFTag noiseProfile = tags.get(TIFF.TAG_NoiseProfile);
         if (noiseProfile == null) {
@@ -280,34 +497,29 @@ public class DngParser {
             sensor.noiseProfile = noiseProfile.getFloatArray();
         }
 
-        int[] defaultCropOrigin = getTag(tags, TIFF.TAG_DefaultCropOrigin).getIntArray();
-        sensor.outputOffsetX = defaultCropOrigin[0];
-        sensor.outputOffsetY = defaultCropOrigin[1];
+        TIFFTag activeAreaTag = tags.get(TIFF.TAG_ActiveArea);
+        TIFFTag cropOriginTag = tags.get(TIFF.TAG_DefaultCropOrigin);
+        TIFFTag cropSizeTag = tags.get(TIFF.TAG_DefaultCropSize);
+        int[] crop = RawLevels.defaultCrop(
+                activeAreaTag != null ? activeAreaTag.getIntArray() : null,
+                cropOriginTag != null ? cropOriginTag.getIntArray() : null,
+                cropSizeTag != null ? cropSizeTag.getIntArray() : null,
+                sensor.inputWidth, sensor.inputHeight);
+        sensor.outputOffsetX = crop[0];
+        sensor.outputOffsetY = crop[1];
+        Bitmap argbOutput = Bitmap.createBitmap(crop[2], crop[3], Bitmap.Config.ARGB_8888);
 
-        int[] defaultCropSize = getTag(tags, TIFF.TAG_DefaultCropSize).getIntArray();
-        Bitmap argbOutput = Bitmap.createBitmap(defaultCropSize[0], defaultCropSize[1], Bitmap.Config.ARGB_8888);
-
-        TIFFTag Op2 = tags.get(TIFF.TAG_OpcodeList2);
-        if (Op2 != null) {
-            Object[] opParsed = OpParser.parseAll(Op2.getByteArray());
-            OpParser.GainMap[] mapPlanes = new OpParser.GainMap[4];
-
-            for (Object o : opParsed) {
-                Log.e(TAG, "Parsed opcode: " + o.toString());
-                if (o instanceof OpParser.GainMap) {
-                    OpParser.GainMap mapPlane = (OpParser.GainMap) o;
-                    mapPlanes[(mapPlane.top << 1) | mapPlane.left] = mapPlane;
-                }
+        if (sensor.linearRaw) {
+            // OpcodeList applies CFA-order black levels and a scalar white level to
+            // each sample; that geometry does not exist for interleaved RGB. Skipping
+            // the list keeps the image linear and unvignetted instead of corrupting it.
+            if (tags.get(TIFF.TAG_OpcodeList1) != null
+                    || tags.get(TIFF.TAG_OpcodeList2) != null
+                    || tags.get(TIFF.TAG_OpcodeList3) != null) {
+                Log.w(TAG, "LinearRaw: opcode lists are not applied");
             }
-
-            if (mapPlanes[0] != null && mapPlanes[1] != null
-                    && mapPlanes[2] != null && mapPlanes[3] != null) {
-                sensor.gainMapSize = new int[] { mapPlanes[0].mapPointsH, mapPlanes[0].mapPointsV };
-                sensor.gainMap = new float[sensor.gainMapSize[0] * sensor.gainMapSize[1] * 4];
-                for (int i = 0; i < sensor.gainMap.length; i++) {
-                    sensor.gainMap[i] = mapPlanes[i % 4].px[i / 4];
-                }
-            }
+        } else {
+            applyOpcodeLists(tags, rawImageInput, sensor, pref.gainMap.get());
         }
 
         ProcessParams process = ProcessParams.getPreset(Preferences.postProcess());
@@ -333,11 +545,6 @@ public class DngParser {
         device.sensorCorrection(tags, sensor);
         device.processCorrection(tags, process);
 
-        if (!pref.gainMap.get()) {
-            sensor.gainMap = null;
-            sensor.gainMapSize = null;
-        }
-
         if (sensor.calibrationTransform1 == null || sensor.calibrationTransform2 == null) {
             sensor.calibrationTransform1 = DIAGONAL;
             sensor.calibrationTransform2 = DIAGONAL;
@@ -347,8 +554,15 @@ public class DngParser {
 
         final int[] steps = { 0 };
         final long[] lastTimestamp = { System.currentTimeMillis() };
+        // The TIFF tags and the raw samples are now copied out of the file buffer. Drop the
+        // full DNG byte[] before the GL pipeline allocates textures for a large image.
+        wrap = null;
+        reader.releaseBuffer();
         try (StagePipeline pipeline = new StagePipeline(
                 sensor, process, rawImageInput, argbOutput, loader)) {
+            // StagePipeline's PreProcess owns the array until it uploads it; the local reference
+            // is not needed and would otherwise keep it alive for the whole conversion.
+            rawImageInput = null;
             pipeline.execute((completed, total, tag) -> {
                 if (completed > 0) {
                     long ts = System.currentTimeMillis();
@@ -364,44 +578,33 @@ public class DngParser {
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_SAVE);
         String savePath = Path.processedPath(pref.savePath.get(), mFile);
+        File finalFile = new File(savePath);
+        File tempJpeg = new File(mContext.getCacheDir(),
+                "dngp-" + System.nanoTime() + ".jpg");
+
         try {
-            AtomicFile.write(new File(savePath), out ->
-                    argbOutput.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out));
+            try (FileOutputStream out = new FileOutputStream(tempJpeg)) {
+                if (!argbOutput.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
+                    throw new IOException("Bitmap.compress() produced no data");
+                }
+            }
+
+            NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_META);
+            writeExif(reader, tags, tempJpeg);
+
+            try {
+                AtomicFile.write(finalFile, pref.durableWrite.get(), out -> copy(tempJpeg, out));
+            } catch (IOException e) {
+                Log.e(TAG, "Failed to write " + savePath, e);
+                throw new ParseException("Could not write JPEG to " + savePath + ": "
+                        + e.getMessage());
+            }
         } catch (IOException e) {
-            Log.e(TAG, "Failed to write " + savePath, e);
-            throw new ParseException("Could not write JPEG to " + savePath + ": " + e.getMessage());
+            throw new ParseException("Could not encode JPEG: " + e.getMessage());
         } finally {
             argbOutput.recycle();
-        }
-
-        NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_META);
-        try {
-            ExifInterface newExif = new ExifInterface(savePath);
-            copyAttributes(reader.exif, newExif);
-
-            if (tags.get(TIFF.TAG_FocalLength) != null) {
-                newExif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH,
-                        tags.get(TIFF.TAG_FocalLength).getRational().toString());
-            }
-
-            if (tags.get(TIFF.TAG_FNumber) != null) {
-                newExif.setAttribute(ExifInterface.TAG_APERTURE_VALUE,
-                        tags.get(TIFF.TAG_FNumber).getRational().toString());
-            }
-
-            if (tags.get(TIFF.TAG_ExposureTime) != null) {
-                newExif.setAttribute(ExifInterface.TAG_EXPOSURE_TIME,
-                        String.valueOf(tags.get(TIFF.TAG_ExposureTime).getFloat()));
-            }
-
-            if (tags.get(TIFF.TAG_ISOSpeedRatings) != null) {
-                newExif.setAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
-                        String.valueOf(tags.get(TIFF.TAG_ISOSpeedRatings).getInt()));
-            }
-
-            newExif.saveAttributes();
-        } catch (Exception e) {
-            e.printStackTrace();
+            //noinspection ResultOfMethodCallIgnored
+            tempJpeg.delete();
         }
 
         mContext.sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE,
@@ -415,11 +618,33 @@ public class DngParser {
         String[] tags = {
                 ExifInterface.TAG_ORIENTATION,
                 ExifInterface.TAG_DATETIME,
+                ExifInterface.TAG_DATETIME_ORIGINAL,
                 ExifInterface.TAG_MAKE,
                 ExifInterface.TAG_MODEL,
                 ExifInterface.TAG_SOFTWARE,
                 ExifInterface.TAG_X_RESOLUTION,
                 ExifInterface.TAG_Y_RESOLUTION,
+                ExifInterface.TAG_RESOLUTION_UNIT,
+                ExifInterface.TAG_FOCAL_LENGTH,
+                ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,
+                ExifInterface.TAG_APERTURE_VALUE,
+                ExifInterface.TAG_F_NUMBER,
+                ExifInterface.TAG_EXPOSURE_TIME,
+                ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+                ExifInterface.TAG_EXPOSURE_PROGRAM,
+                ExifInterface.TAG_METERING_MODE,
+                ExifInterface.TAG_FLASH,
+                ExifInterface.TAG_WHITE_BALANCE,
+                ExifInterface.TAG_LENS_MAKE,
+                ExifInterface.TAG_LENS_MODEL,
+                ExifInterface.TAG_GPS_LATITUDE,
+                ExifInterface.TAG_GPS_LATITUDE_REF,
+                ExifInterface.TAG_GPS_LONGITUDE,
+                ExifInterface.TAG_GPS_LONGITUDE_REF,
+                ExifInterface.TAG_GPS_ALTITUDE,
+                ExifInterface.TAG_GPS_ALTITUDE_REF,
+                ExifInterface.TAG_GPS_TIMESTAMP,
+                ExifInterface.TAG_GPS_DATESTAMP,
         };
 
         for (String tag : tags) {
@@ -428,6 +653,79 @@ public class DngParser {
                 newExif.setAttribute(tag, value);
             }
         }
+    }
+
+    private static void writeExif(ByteReader.ReaderWithExif reader,
+                                  SparseArray<TIFFTag> tags, File jpeg) {
+        try {
+            ExifInterface newExif = new ExifInterface(jpeg.getAbsolutePath());
+            if (reader.exif != null) {
+                copyAttributes(reader.exif, newExif);
+            }
+
+            setString(newExif, ExifInterface.TAG_MAKE, tags, TIFF.TAG_Make);
+            setString(newExif, ExifInterface.TAG_MODEL, tags, TIFF.TAG_Model);
+            setString(newExif, ExifInterface.TAG_SOFTWARE, tags, TIFF.TAG_Software);
+            setString(newExif, ExifInterface.TAG_DATETIME, tags, TIFF.TAG_DateTime);
+            setString(newExif, ExifInterface.TAG_DATETIME_ORIGINAL, tags,
+                    TIFF.TAG_DateTimeOriginal);
+
+            TIFFTag orientation = tags.get(TIFF.TAG_Orientation);
+            if (orientation != null && newExif.getAttribute(ExifInterface.TAG_ORIENTATION) == null) {
+                newExif.setAttribute(ExifInterface.TAG_ORIENTATION,
+                        String.valueOf(orientation.getInt()));
+            }
+
+            TIFFTag focalLength = tags.get(TIFF.TAG_FocalLength);
+            if (focalLength != null) {
+                newExif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH,
+                        focalLength.getRational().toString());
+            }
+
+            TIFFTag fNumber = tags.get(TIFF.TAG_FNumber);
+            if (fNumber != null) {
+                newExif.setAttribute(ExifInterface.TAG_APERTURE_VALUE,
+                        fNumber.getRational().toString());
+            }
+
+            TIFFTag exposureTime = tags.get(TIFF.TAG_ExposureTime);
+            if (exposureTime != null) {
+                newExif.setAttribute(ExifInterface.TAG_EXPOSURE_TIME,
+                        String.valueOf(exposureTime.getFloat()));
+            }
+
+            TIFFTag iso = tags.get(TIFF.TAG_ISOSpeedRatings);
+            if (iso != null) {
+                newExif.setAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+                        String.valueOf(iso.getInt()));
+            }
+
+            newExif.saveAttributes();
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to write EXIF metadata", e);
+        }
+    }
+
+    private static void setString(ExifInterface exif, String exifTag,
+                                  SparseArray<TIFFTag> tags, int tiffTag) {
+        if (exif.getAttribute(exifTag) != null) {
+            return;
+        }
+        TIFFTag value = tags.get(tiffTag);
+        if (value != null) {
+            exif.setAttribute(exifTag, value.toString());
+        }
+    }
+
+    private static boolean copy(File source, OutputStream out) throws IOException {
+        try (InputStream in = new FileInputStream(source)) {
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+        }
+        return true;
     }
 
 }

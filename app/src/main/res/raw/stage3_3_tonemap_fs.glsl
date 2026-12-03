@@ -60,7 +60,36 @@ vec3 processPatch(ivec2 xyPos) {
         }
     }
 
-    return clamp(xyY, 0.f, 1.f);
+    // Unsharp mask on luma only: restores microcontrast after denoising
+    // without shifting colour, and the threshold keeps flat noise untouched.
+    float blurY = 0.0;
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            ivec2 p = clamp(xyPos + ivec2(dx, dy), ivec2(0),
+                    ivec2(intermediateWidth - 1, intermediateHeight - 1));
+            blurY += texelFetch(highRes, p, 0).z;
+        }
+    }
+    blurY /= 9.0;
+    float detail = xyY.z - blurY;
+    detail = sign(detail) * max(abs(detail) - 0.0015, 0.0);
+    xyY.z = max(xyY.z + detail * sharpenFactor * 2.0, 0.0);
+
+    // Keep luma headroom for the highlight roll-off; chromaticity stays bounded.
+    return vec3(clamp(xyY.x, 0.f, 1.f), clamp(xyY.y, 0.f, 1.f), max(xyY.z, 0.f));
+}
+
+// Soft-knee compression in linear RGB. The knee preserves midtone contrast and
+// scales all channels by the same factor, so highlights desaturate smoothly
+// instead of clipping per channel into magenta or cyan.
+vec3 compressHighlights(vec3 rgb) {
+    float m = max(rgb.r, max(rgb.g, rgb.b));
+    const float knee = 0.85;
+    if (m > knee) {
+        float compressed = knee + (1.0 - knee) * (1.0 - exp(-(m - knee) / (1.0 - knee)));
+        rgb *= compressed / m;
+    }
+    return rgb;
 }
 
 vec3 tonemap(vec3 rgb) {
@@ -228,8 +257,9 @@ void main() {
     // Convert to ProPhoto space
     vec3 proPhoto = XYZtoProPhoto * XYZ;
 
-    // Convert to sRGB space
-    vec3 sRGB = clamp(proPhotoToSRGB * proPhoto, 0.f, 1.f);
+    // Convert to sRGB space, then roll off any scene-linear headroom.
+    vec3 sRGB = max(proPhotoToSRGB * proPhoto, 0.f);
+    sRGB = clamp(compressHighlights(sRGB), 0.f, 1.f);
 
     // Add saturation and tonemap.
     sRGB = saturate(sRGB);

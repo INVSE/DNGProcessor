@@ -11,6 +11,7 @@
     <string name="pref_delete_original" translatable="false">pref_delete_original</string>
     <string name="pref_suffix" translatable="false">pref_suffix</string>
     <string name="pref_save_path" translatable="false">pref_save_path</string>
+    <string name="pref_durable_write" translatable="false">pref_durable_write</string>
 
     <string name="pref_saturation_mult" translatable="false">pref_saturation_mult</string>
     <string name="pref_saturation_r" translatable="false">pref_saturation_r</string>

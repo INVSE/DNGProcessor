@@ -12,12 +12,51 @@ tests, and builds and tests `dng-check` on every push to `dev` and every pull re
 
 Covered:
 
+- `util/OutputNameTest` — `.dng`/`.jpg` extension rules, the `_DNGP` suffix, null/empty names, path
+  separators from provider names, non-ASCII names, and preserving an existing JPEG name.
+- `util/AtomicFileTest` — temporary-file write, replacement of an existing target, missing directory,
+  writer failure, rename collision, and preservation of the previous output.
+- `parser/TIFFTagTest` — byte/undef and unsigned integer arrays, double arrays, string rendering,
+  numeric-list truncation, and missing-tag exceptions.
+- `parser/CFAPatternTest` — all four Bayer layouts plus unknown, wrong-length, and null patterns.
+- `parser/ByteReaderTest` — little- and big-endian buffer wrapping without copying.
+- `parser/UncompressedReaderTest` — 8/16-bit rows, strip coverage, short strips, and the
+  `LinearizationTable` path.
+- `parser/Packed12Test` — packed 12-bit rows: even and odd widths, several strips, a linearisation
+  table, and truncated strips.
+- `parser/PackedWideBitsTest` — packed 10- and 14-bit rows: roundtrip against an independent packer,
+  odd widths, single-sample rows, several strips, boundary values, row padding, and short data.
+- `parser/LinearRawReaderTest` — interleaved RGB strips and tiles, 8/16-bit samples, per-channel black
+  and white levels, tile padding, wrong `SamplesPerPixel`, and short data.
+- `parser/RawLevelsTest` — `BlackLevel` expansion for `BlackLevelRepeatDim`, per-channel levels, and
+  the `AsShotWhiteXY` neutral.
+- `math/BlockDividerTest` — full blocks, exact multiples, short final blocks, empty/negative sizes.
+- `math/ConvolveTest` — identity and moving-sum kernels, edge replication, cut/non-cut lengths, empty
+  input.
+- `math/HistogramTest` — channel means, geometric-mean luminance, flat/black-image gamma fallback,
+  out-of-range luminance clamping, and the `whPixels` normalisation contract.
+- `params/ProcessParamsTest` — the Disabled/Natural/Boosted presets and default pipeline flags.
 - `parser/LosslessJpegTest` — SOF3 lossless JPEG decoding: 8/12/16-bit samples, predictors 1–7, byte
   stuffing, point transforms, restart markers inside rows and on row boundaries, interleaved
   multi-component scans, `SSSS = 16`, 12-bit edge values, truncated/invalid streams. Includes a real
   256x256 tile from a Pixel 4a `Compression = 7` DNG (see `THIRD_PARTY.md`).
-- `util/AtomicFileTest` — temporary-file write, replacement of an existing target, missing directory,
-  writer failure, rename collision, and preservation of the previous output.
+
+`./gradlew testDebugUnitTest` currently runs 124 tests.
+
+## Device instrumentation tests
+
+```bash
+./gradlew assembleDebug assembleDebugAndroidTest
+adb install -r app/build/outputs/apk/debug/DNGProcessor-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell pm grant amirz.dngprocessor android.permission.WRITE_EXTERNAL_STORAGE
+adb shell am instrument -w amirz.dngprocessor.test/android.support.test.runner.AndroidJUnitRunner
+```
+
+Covered: `Path.processedPath` directory creation, `.DNG` → `.jpg` naming, the suffix preference,
+preserving an existing `.jpg` name; and `LocaleHelper` language persistence/fallback plus
+`wrap()` locale configuration. Six device tests. They write only under
+`DNGProcessorTest-<timestamp>` and delete it afterwards.
 
 ## dng-check (dev only)
 
@@ -29,7 +68,7 @@ app keeps its offline, dependency-free runtime.
 It checks byte order, the IFD graph, entry types and offsets, truncated files, strip/tile layout,
 compression codes, required DNG tags, colour-matrix/white-balance presence, CFA and black-level rules,
 active area and crop ranges, and opcode lists (always big-endian, even in a little-endian TIFF). The
-`APP-*` codes flag valid DNG features the app parser does not handle, such as packed 12-bit samples or
+`APP-*` codes flag valid DNG features the app parser does not handle, such as CMYK LinearRaw or
 non-LJPEG tiles.
 
 Build and test with Docker, so no host GHC is required:

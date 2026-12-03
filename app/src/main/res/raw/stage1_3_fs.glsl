@@ -1,6 +1,10 @@
 #version 300 es
 
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 
 uniform sampler2D rawBuffer;
 uniform sampler2D greenBuffer;
@@ -16,6 +20,8 @@ uniform vec3 neutralPoint; // The camera neutral
 // Transform
 uniform mat3 sensorToXYZ; // Color transform from sensor to XYZ.
 
+#include highlight
+
 const int demosaicArray[16] = int[](
     0, 1, 2, 3,
     1, 0, 3, 2,
@@ -23,131 +29,69 @@ const int demosaicArray[16] = int[](
     3, 2, 1, 0
 );
 
-// Out
+// Out: linear sensor RGB after white balance and highlight extension.
 out vec3 intermediate;
 
-#include xyztoxyy
-
-vec4 getCross(sampler2D buf, ivec2 xy) {
-    return vec4(
-        texelFetch(buf, xy + ivec2(-1, -1), 0).x,
-        texelFetch(buf, xy + ivec2(1, -1), 0).x,
-        texelFetch(buf, xy + ivec2(-1, 1), 0).x,
-        texelFetch(buf, xy + ivec2(1, 1), 0).x
-    );
+int cfaAt(ivec2 p) {
+    int index = (p.x & 1) | ((p.y & 1) << 1) | (cfaPattern << 2);
+    return demosaicArray[index];
 }
 
-vec2 getHorz(sampler2D buf, ivec2 xy) {
-    return vec2(
-        texelFetch(buf, xy + ivec2(-1, 0), 0).x,
-        texelFetch(buf, xy + ivec2(1, 0), 0).x
-    );
+ivec2 clampP(ivec2 p) {
+    return clamp(p, ivec2(0), ivec2(rawWidth - 1, rawHeight - 1));
 }
 
-vec2 getVert(sampler2D buf, ivec2 xy) {
-    return vec2(
-        texelFetch(buf, xy + ivec2(0, -1), 0).x,
-        texelFetch(buf, xy + ivec2(0, 1), 0).x
-    );
+float rawAt(ivec2 p) {
+    return texelFetch(rawBuffer, clampP(p), 0).x;
 }
 
-float getScale(vec2 raw, vec2 green, float minG) {
-    return dot(raw / max(green, minG), vec2(0.5f));
+float greenAt(ivec2 p) {
+    return texelFetch(greenBuffer, clampP(p), 0).x;
 }
 
-float getScale(vec4 raw, vec4 green, float minG) {
-    return dot(raw / max(green, minG), vec4(0.25f));
+// Colour difference at a red or blue sample. At a green sample both terms are
+// the same value, so this is only used on primary-colour neighbours.
+float diffAt(ivec2 p) {
+    return rawAt(p) - greenAt(p);
 }
 
-// Apply bilinear-interpolation to demosaic
+// Colour-difference demosaic on top of the Hamilton-Adams green plane. The red
+// and blue channels are reconstructed as G + interpolated (R-G)/(B-G), which
+// avoids the hue fringes of direct ratio interpolation on hard edges.
 vec3 demosaic(ivec2 xy) {
-    int x = xy.x;
-    int y = xy.y;
+    int color = cfaAt(xy);
+    float g = greenAt(xy);
+    float r;
+    float b;
 
-    int index = (x & 1) | ((y & 1) << 1);
-    index |= (cfaPattern << 2);
-    vec3 pRGB;
-    int pxType = demosaicArray[index];
-
-    // We already computed green
-    pRGB.g = texelFetch(greenBuffer, xy, 0).x;
-    float minG = 0.01f;
-    float g = max(pRGB.g, minG);
-
-    if (pxType == 0 || pxType == 3) {
-        float p = texelFetch(rawBuffer, xy, 0).x;
-        float cross = g * getScale(
-            getCross(rawBuffer, xy),
-            getCross(greenBuffer, xy),
-            minG
-        );
-        if (pxType == 0) {
-            // Red centered
-            // B # B
-            // # R #
-            // B # B
-            pRGB.r = p;
-            pRGB.b = cross;
+    if (color == 0) {
+        // Red centred: blue comes from the four diagonal blue samples.
+        r = rawAt(xy);
+        b = g + 0.25 * (
+            diffAt(xy + ivec2(-1, -1)) + diffAt(xy + ivec2(1, -1)) +
+            diffAt(xy + ivec2(-1, 1)) + diffAt(xy + ivec2(1, 1)));
+    } else if (color == 3) {
+        // Blue centred: red comes from the four diagonal red samples.
+        b = rawAt(xy);
+        r = g + 0.25 * (
+            diffAt(xy + ivec2(-1, -1)) + diffAt(xy + ivec2(1, -1)) +
+            diffAt(xy + ivec2(-1, 1)) + diffAt(xy + ivec2(1, 1)));
+    } else {
+        // Green centred: one axis carries red, the other blue.
+        float h = 0.5 * (diffAt(xy + ivec2(-1, 0)) + diffAt(xy + ivec2(1, 0)));
+        float v = 0.5 * (diffAt(xy + ivec2(0, -1)) + diffAt(xy + ivec2(0, 1)));
+        bool redHorizontal = cfaAt(xy + ivec2(-1, 0)) == 0
+                || cfaAt(xy + ivec2(1, 0)) == 0;
+        if (redHorizontal) {
+            r = g + h;
+            b = g + v;
         } else {
-            // Blue centered
-            // R # R
-            // # B #
-            // R # R
-            pRGB.r = cross;
-            pRGB.b = p;
-        }
-    } else if (pxType == 1 || pxType == 2) {
-        float horz = g * getScale(
-            getHorz(rawBuffer, xy),
-            getHorz(greenBuffer, xy),
-            minG
-        );
-        float vert = g * getScale(
-            getVert(rawBuffer, xy),
-            getVert(greenBuffer, xy),
-            minG
-        );
-        if (pxType == 1) {
-            // Green centered w/ horizontally adjacent Red
-            // # B #
-            // R # R
-            // # B #
-            pRGB.r = horz;
-            pRGB.b = vert;
-        } else {
-            // Green centered w/ horizontally adjacent Blue
-            // # R #
-            // B # B
-            // # R #
-            pRGB.r = vert;
-            pRGB.b = horz;
+            r = g + v;
+            b = g + h;
         }
     }
 
-    return pRGB;
-}
-
-
-vec3 convertSensorToIntermediate(ivec2 xy, vec3 sensor) {
-    // Use gainmap to increase dynamic range.
-    vec2 xyInterp = vec2(float(xy.x) / float(rawWidth), float(xy.y) / float(rawHeight));
-    vec4 gains = texture(gainMap, xyInterp);
-    vec3 neutralScaled = min(min(gains.x, gains.y), min(gains.z, gains.w)) * neutralPoint;
-
-    vec3 npf = sensor / neutralScaled;
-    sensor = min(sensor, neutralScaled);
-
-    // When both red and blue channels are above white point, assume green is too
-    // So extend dynamic range by scaling white point
-    // Use a bias so only high green values become higher
-    // In highlights, bias should be one
-    float bias = npf.g * npf.g * npf.g;
-    sensor *= mix(1.f, max(npf.r + npf.b, 2.f) * 0.5f, bias);
-
-    vec3 XYZ = sensorToXYZ * sensor;
-    vec3 intermediate = XYZtoxyY(XYZ);
-
-    return intermediate;
+    return vec3(max(r, 0.0), g, max(b, 0.0));
 }
 
 void main() {
@@ -155,5 +99,7 @@ void main() {
     ivec2 xyClamped = clamp(xy, ivec2(1), ivec2(rawWidth, rawHeight) - 2);
 
     vec3 sensor = demosaic(xyClamped);
-    intermediate = convertSensorToIntermediate(xy, sensor);
+    vec2 xyInterp = vec2(float(xy.x) / float(rawWidth), float(xy.y) / float(rawHeight));
+    vec4 gains = texture(gainMap, xyInterp);
+    intermediate = convertSensorToIntermediate(sensor, neutralPoint, gains);
 }

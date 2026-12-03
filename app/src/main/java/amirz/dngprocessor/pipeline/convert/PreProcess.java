@@ -14,9 +14,11 @@ import amirz.dngprocessor.pipeline.StagePipeline;
 import static android.opengl.GLES20.*;
 
 public class PreProcess extends Stage {
-    private final byte[] mRaw;
+    private byte[] mRaw;
 
     private Texture mSensorTex, mGainMapTex;
+    /** LinearRaw only: three-channel sensor RGB, the intermediate the pipeline consumes. */
+    private Texture mIntermediate;
 
     public PreProcess(byte[] raw) {
         mRaw = raw;
@@ -24,6 +26,15 @@ public class PreProcess extends Stage {
 
     public Texture getSensorTex() {
         return mSensorTex;
+    }
+
+    /** LinearRaw only: normalized sensor RGB, bypassing GreenDemosaic and ToIntermediate. */
+    public Texture getIntermediate() {
+        return mIntermediate;
+    }
+
+    public boolean isLinearRaw() {
+        return getSensorParams().linearRaw;
     }
 
     public int getInWidth() {
@@ -44,6 +55,11 @@ public class PreProcess extends Stage {
 
     @Override
     protected void execute(StagePipeline.StageMap previousStages) {
+        if (isLinearRaw()) {
+            executeLinearRaw();
+            return;
+        }
+
         GLPrograms converter = getConverter();
         SensorParams sensor = getSensorParams();
 
@@ -54,6 +70,9 @@ public class PreProcess extends Stage {
         try (Texture sensorUITex = TexturePool.get(getInWidth(), getInHeight(), 1,
                 Texture.Format.UInt16)) {
             sensorUITex.setPixels(mRaw);
+            // The raw bytes have been copied into the GL texture; keeping them alive until
+            // close() would pin a full image-sized array for the rest of the pipeline.
+            mRaw = null;
 
             converter.setTexture("rawBuffer", sensorUITex);
             converter.seti("rawWidth", getInWidth());
@@ -86,8 +105,55 @@ public class PreProcess extends Stage {
         }
     }
 
+    /**
+     * LinearRaw path: the samples are already demosaiced RGB, so one pass
+     * normalizes each channel against its own black and white level, applies
+     * the gain map and runs the same highlight reconstruction the Bayer
+     * intermediate stage uses. The result is the three-channel sensor RGB
+     * texture the next stage expects.
+     */
+    private void executeLinearRaw() {
+        GLPrograms converter = getConverter();
+        SensorParams sensor = getSensorParams();
+
+        mIntermediate = TexturePool.get(getInWidth(), getInHeight(), 3,
+                Texture.Format.Float16);
+
+        try (Texture sensorUITex = TexturePool.get(getInWidth(), getInHeight(), 3,
+                Texture.Format.UInt16)) {
+            sensorUITex.setPixels(mRaw);
+            mRaw = null;
+
+            converter.setTexture("rawBuffer", sensorUITex);
+            converter.seti("rawWidth", getInWidth());
+            converter.seti("rawHeight", getInHeight());
+
+            float[] gainMap = sensor.gainMap;
+            int[] gainMapSize = sensor.gainMapSize;
+            if (gainMap == null) {
+                gainMap = new float[] { 1f, 1f, 1f, 1f };
+                gainMapSize = new int[] { 1, 1 };
+            }
+
+            // The gain map is only needed for this draw, so it is owned by this
+            // method instead of being handed to a later stage.
+            try (Texture gainMapTex = new Texture(gainMapSize[0], gainMapSize[1], 4,
+                    Texture.Format.Float16, FloatBuffer.wrap(gainMap), GL_LINEAR)) {
+                converter.setTexture("gainMap", gainMapTex);
+
+                int[] black = sensor.channelBlackLevel;
+                int[] white = sensor.channelWhiteLevel;
+                converter.setf("blackLevel", black[0], black[1], black[2]);
+                converter.setf("whiteLevel", white[0], white[1], white[2]);
+                converter.setf("neutralPoint", sensor.neutralColorPoint);
+
+                converter.drawBlocks(mIntermediate);
+            }
+        }
+    }
+
     @Override
     public int getShader() {
-        return R.raw.stage1_1_fs;
+        return isLinearRaw() ? R.raw.stage1_1_linearraw_fs : R.raw.stage1_1_fs;
     }
 }

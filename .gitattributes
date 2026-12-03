@@ -1,0 +1,4 @@
+# dng-check is first-party project code: a standalone TIFF/DNG structure and
+# conformance checker used by CI. Keep it in the language statistics instead of
+# letting a future linguist heuristic treat tools/ as vendored or documentation.
+tools/dng-check/** linguist-vendored=false linguist-documentation=false

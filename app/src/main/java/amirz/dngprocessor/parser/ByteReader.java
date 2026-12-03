@@ -14,13 +14,22 @@ import java.nio.ByteOrder;
 public class ByteReader {
     public static class ReaderWithExif {
         public final ExifInterface exif;
-        public final ByteBuffer wrap;
+        public ByteBuffer wrap;
         public final int length;
 
         private ReaderWithExif(ExifInterface exif, byte[] bytes) {
             this.exif = exif;
             length = bytes.length;
             wrap = wrap(bytes);
+        }
+
+        /**
+         * Drops the full-file buffer once the raw samples and TIFF tags have been copied out.
+         * {@link #exif} holds the parsed metadata independently, so the image bytes can be
+         * collected before the OpenGL pipeline allocates its own buffers.
+         */
+        public void releaseBuffer() {
+            wrap = null;
         }
     }
 

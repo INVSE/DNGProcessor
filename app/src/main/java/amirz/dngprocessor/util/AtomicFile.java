@@ -32,6 +32,16 @@ public final class AtomicFile {
     }
 
     public static void write(File target, ContentWriter writer) throws IOException {
+        write(target, true, writer);
+    }
+
+    /**
+     * @param syncToDisk when true, flush the file to the storage device before
+     *                   renaming it into place. Disabling this trades durability
+     *                   after a power loss for a shorter write latency.
+     */
+    public static void write(File target, boolean syncToDisk, ContentWriter writer)
+            throws IOException {
         File file = target.getAbsoluteFile();
         File dir = file.getParentFile();
         if (dir == null || !dir.isDirectory()) {
@@ -47,11 +57,14 @@ public final class AtomicFile {
                     throw new IOException("No data was written for " + file);
                 }
                 out.flush();
-                try {
-                    out.getFD().sync();
-                } catch (SyncFailedException ignored) {
-                    // Durability is not required for the rename to be atomic; some external-storage
-                    // mounts do not support fsync. The close() below still reports real write errors.
+                if (syncToDisk) {
+                    try {
+                        out.getFD().sync();
+                    } catch (SyncFailedException ignored) {
+                        // Durability is not required for the rename to be atomic; some
+                        // external-storage mounts do not support fsync. The close() below
+                        // still reports real write errors.
+                    }
                 }
             } finally {
                 out.close();

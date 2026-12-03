@@ -2,6 +2,9 @@ package amirz.dngprocessor.math;
 
 public class Convolve {
     public static float[] conv(float[] in, float[] conv, boolean cut) {
+        if (in.length == 0) {
+            return new float[0];
+        }
         float[] out = new float[in.length + conv.length - 1];
         float[] inCopy = new float[out.length + conv.length - 1];
         System.arraycopy(in, 0, inCopy, conv.length - 1, in.length);

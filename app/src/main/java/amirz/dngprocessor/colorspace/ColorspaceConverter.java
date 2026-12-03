@@ -34,7 +34,7 @@ public class ColorspaceConverter {
                     + sensor.inputStride + ")");
         }
 
-        if (sensor.cfa < 0 || sensor.cfa > 3) {
+        if (!sensor.linearRaw && (sensor.cfa < 0 || sensor.cfa > 3)) {
             throw new IllegalArgumentException("Unsupported cfa pattern " + sensor.cfa + " used.");
         }
 
@@ -230,14 +230,26 @@ public class ColorspaceConverter {
                                                      float[] colorMatrix1, float[] colorMatrix2, float[/*3*/] neutralColorPoint,
                                                      float[] interpXYZToCameraInverse) {
         int colorTemperature1 = sStandardIlluminants.get(referenceIlluminant1, NO_ILLUMINANT);
-        if (colorTemperature1 == NO_ILLUMINANT) {
-            throw new IllegalArgumentException("No such illuminant for reference illuminant 1: " +
-                    referenceIlluminant1);
-        }
         int colorTemperature2 = sStandardIlluminants.get(referenceIlluminant2, NO_ILLUMINANT);
-        if (colorTemperature2 == NO_ILLUMINANT) {
-            throw new IllegalArgumentException("No such illuminant for reference illuminant 2: " +
-                    referenceIlluminant2);
+
+        float[] XYZToCamera1 = new float[9];
+        float[] XYZToCamera2 = new float[9];
+        multiply(calibrationTransform1, colorMatrix1, /*out*/XYZToCamera1);
+        multiply(calibrationTransform2, colorMatrix2, /*out*/XYZToCamera2);
+
+        // Single-illuminant profiles and illuminants outside the whitelist are
+        // valid DNGs. Use ColorMatrix1 without interpolation instead of failing.
+        if (colorTemperature1 == NO_ILLUMINANT || colorTemperature2 == NO_ILLUMINANT
+                || colorTemperature1 == colorTemperature2) {
+            if (colorTemperature1 == NO_ILLUMINANT || colorTemperature2 == NO_ILLUMINANT) {
+                Log.w(TAG, "Unknown calibration illuminant (" + referenceIlluminant1 + ", "
+                        + referenceIlluminant2 + "), using ColorMatrix1 without interpolation");
+            }
+            if (!invert(XYZToCamera1, /*out*/interpXYZToCameraInverse)) {
+                throw new IllegalArgumentException(
+                        "Cannot invert XYZ to Camera matrix, input matrices are invalid.");
+            }
+            return 0.0;
         }
         if (DEBUG) Log.d(TAG, "ColorTemperature1: " + colorTemperature1);
         if (DEBUG) Log.d(TAG, "ColorTemperature2: " + colorTemperature2);
@@ -245,10 +257,6 @@ public class ColorspaceConverter {
         double oldInterpFactor = interpFactor;
         double lastDiff = Double.MAX_VALUE;
         double tolerance = 0.0001;
-        float[] XYZToCamera1 = new float[9];
-        float[] XYZToCamera2 = new float[9];
-        multiply(calibrationTransform1, colorMatrix1, /*out*/XYZToCamera1);
-        multiply(calibrationTransform2, colorMatrix2, /*out*/XYZToCamera2);
         float[] cameraNeutral = new float[]{neutralColorPoint[0],
                 neutralColorPoint[1], neutralColorPoint[2]};
         float[] neutralGuess = new float[3];
