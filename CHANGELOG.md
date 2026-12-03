@@ -8,6 +8,16 @@ All notable changes to this fork are documented here. The format follows
 
 ### Fixed
 
+- EXIF is now written before the JPEG reaches external storage: the encoder
+  writes to a private cache file, metadata is added there, and only then is the
+  finished file copied atomically to the output folder. This fixes empty EXIF on
+  Android 13 devices where `ExifInterface` could not reopen the external file.
+  Date/time original, make, model, software, orientation, focal length, aperture,
+  exposure time, ISO, flash, metering, white balance and GPS are copied when
+  present.
+- Sony Xperia SOG05 renders midtone yellows slightly cooler to match a neutral
+  raw conversion of the same DNG. The correction is limited to the camera
+  neutral axis and does not change the tone curve.
 - Uncompressed CFA data is no longer assumed to be 16-bit. 8-bit samples are expanded
   through `LinearizationTable` strip by strip, which fixes cameras such as the Leica M8
   (8-bit samples, 16 rows per strip) that previously produced a half-filled buffer and a
