@@ -20,6 +20,14 @@ All notable changes to this fork are documented here. The format follows
   being allocated on every draw. Large `byte[]` texture uploads use a single reused buffer and bounded
   row batches.
 
+### Changed
+
+- Conversion latency is lower: shader programs are linked once instead of on every `useProgram` call,
+  uniform and vertex-attribute locations are cached per program, and the block loop now sets up the
+  vertex array once and flushes once per stage instead of calling `glFlush` plus a 1x1
+  `glReadPixels` after every 48-row block. On the emulator a 12 MP DNG dropped from 1.77 s to about
+  1.3 s; the output JPEG bytes are unchanged.
+
 ### Added
 
 - JVM unit tests for output filename normalisation, TIFF tag access, CFA pattern mapping, byte order,
