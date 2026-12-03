@@ -13,6 +13,10 @@ All notable changes to this fork are documented here. The format follows
   produced false colour around defocused highlights and over-smoothed fine detail. Demosaic, highlight
   handling and tone mapping now match upstream again; on the same Sony DNG the output is pixel-identical
   to upstream `29a188b`. The LinearRaw path keeps a pass-through sensor-RGB → xyY conversion.
+- Restored the upstream **Exposure fusion** default (**on**). The fork had changed it to **off**, which
+  flattened the tone curve and lifted shadows compared with upstream on the same DNG.
+- Removed the fork-only Sony SOG05 neutral correction. It shifted red and blue by small amounts and
+  broke 1:1 colour parity with upstream; the SOG05 now uses the generic device profile.
 
 ### Added
 

@@ -34,7 +34,6 @@ public class DeviceMap {
         sDevices.add(new Mi9());
         sDevices.add(new Redmi());
 
-        sDevices.add(new SonySOG05());
         sDevices.add(new Generic());
     }
 
