@@ -17,7 +17,6 @@ out vec3 intermediate;
 #include xyztoxyy
 
 float median9(float values[9]) {
-    // Insertion sort; the array is a local copy, so nine elements is cheap.
     for (int i = 1; i < 9; i++) {
         float key = values[i];
         int j = i - 1;
@@ -34,30 +33,75 @@ void main() {
     ivec2 xy = ivec2(gl_FragCoord.xy);
     ivec2 maxxy = ivec2(bufWidth - 1, bufHeight - 1);
 
-    float rg[9];
-    float bg[9];
-    float gv[9];
+    // 5x5 bilateral patch. The green channel drives the range weight: it is the
+    // least noisy channel and keeps edges intact while flat noise is averaged.
+    float rr[25];
+    float gg[25];
+    float bb[25];
     int i = 0;
-    for (int dy = -1; dy <= 1; dy++) {
-        for (int dx = -1; dx <= 1; dx++) {
+    for (int dy = -2; dy <= 2; dy++) {
+        for (int dx = -2; dx <= 2; dx++) {
             vec3 c = texelFetch(rgbBuffer, clamp(xy + ivec2(dx, dy), ivec2(0), maxxy), 0).xyz;
-            rg[i] = c.r - c.g;
-            bg[i] = c.b - c.g;
-            gv[i] = c.g;
+            rr[i] = c.r;
+            gg[i] = c.g;
+            bb[i] = c.b;
             i++;
         }
     }
 
-    vec3 center = texelFetch(rgbBuffer, clamp(xy, ivec2(0), maxxy), 0).xyz;
-    float g = center.g;
-    float grad = max(max(abs(gv[3] - g), abs(gv[5] - g)),
-                     max(abs(gv[1] - g), abs(gv[7] - g)));
-    // Keep flat colour untouched; suppress false colour only where a real
-    // luma edge can produce isolated chroma outliers.
-    float k = clamp(grad * 50.0, 0.0, 1.0);
-    float r = g + mix(center.r - g, median9(rg), k);
-    float b = g + mix(center.b - g, median9(bg), k);
-    vec3 sensor = vec3(max(r, 0.0), g, max(b, 0.0));
+    float gCenter = gg[12];
+    float sigma = 0.020 + 0.045 * (1.0 - clamp(gCenter * 4.0, 0.0, 1.0));
+    float sigma2 = 2.0 * sigma * sigma;
+    const float spatial2 = 2.0 * 1.8 * 1.8;
+
+    float weightSum = 0.0;
+    float rSum = 0.0;
+    float gSum = 0.0;
+    float bSum = 0.0;
+    i = 0;
+    for (int dy = -2; dy <= 2; dy++) {
+        for (int dx = -2; dx <= 2; dx++) {
+            float dg = gg[i] - gCenter;
+            float w = exp(-float(dx * dx + dy * dy) / spatial2)
+                    * exp(-(dg * dg) / sigma2);
+            rSum += w * rr[i];
+            gSum += w * gg[i];
+            bSum += w * bb[i];
+            weightSum += w;
+            i++;
+        }
+    }
+
+    vec3 average = vec3(rSum, gSum, bSum) / weightSum;
+
+    // Luma edges keep the original green and only median-clean the chroma, so
+    // real detail and colour edges are not blurred.
+    float grad = max(max(abs(gg[7] - gCenter), abs(gg[17] - gCenter)),
+                     max(abs(gg[11] - gCenter), abs(gg[13] - gCenter)));
+    // Noise itself creates small green gradients; only a real edge should
+    // switch off the luma averaging.
+    float edge = smoothstep(0.020, 0.080, grad);
+
+    float rg9[9] = float[](
+        rr[6] - gg[6], rr[7] - gg[7], rr[8] - gg[8],
+        rr[11] - gg[11], rr[12] - gg[12], rr[13] - gg[13],
+        rr[16] - gg[16], rr[17] - gg[17], rr[18] - gg[18]
+    );
+    float bg9[9] = float[](
+        bb[6] - gg[6], bb[7] - gg[7], bb[8] - gg[8],
+        bb[11] - gg[11], bb[12] - gg[12], bb[13] - gg[13],
+        bb[16] - gg[16], bb[17] - gg[17], bb[18] - gg[18]
+    );
+
+    vec3 edgePixel = vec3(
+        gCenter + median9(rg9),
+        gCenter,
+        gCenter + median9(bg9)
+    );
+
+    // Flat areas get the full bilateral average; edges keep the median chroma.
+    vec3 sensor = mix(average, edgePixel, edge);
+    sensor = max(sensor, 0.0);
 
     intermediate = XYZtoxyY(sensorToXYZ * sensor);
 }
