@@ -34,7 +34,7 @@ public class ColorspaceConverter {
                     + sensor.inputStride + ")");
         }
 
-        if (sensor.cfa < 0 || sensor.cfa > 3) {
+        if (!sensor.linearRaw && (sensor.cfa < 0 || sensor.cfa > 3)) {
             throw new IllegalArgumentException("Unsupported cfa pattern " + sensor.cfa + " used.");
         }
 

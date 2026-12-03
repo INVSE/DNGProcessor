@@ -50,6 +50,44 @@ public final class RawLevels {
     }
 
     /**
+     * Expands a LinearRaw level array to one value per colour sample.
+     *
+     * <p>LinearRaw stores BlackLevel and WhiteLevel with one value per sample
+     * ({@code Count = SamplesPerPixel}) or a single value shared by all
+     * samples. A 2x2 CFA block or any other shortened array is malformed for a
+     * demosaiced image and is rejected instead of being remapped arbitrarily.</p>
+     *
+     * @param values   level values as stored in the DNG, or null for the fallback
+     * @param channels number of samples per pixel (three for RGB)
+     * @param fallback value used for every channel when {@code values} is empty
+     * @return one level per channel
+     */
+    public static int[] expandChannelLevel(int[] values, int channels, int fallback) {
+        if (channels <= 0) {
+            throw new IllegalArgumentException("Channel count must be positive");
+        }
+        int[] out = new int[channels];
+        if (values == null || values.length == 0) {
+            for (int c = 0; c < channels; c++) {
+                out[c] = fallback;
+            }
+            return out;
+        }
+        if (values.length == 1) {
+            for (int c = 0; c < channels; c++) {
+                out[c] = values[0];
+            }
+            return out;
+        }
+        if (values.length < channels) {
+            throw new ParseException("Level array has " + values.length
+                    + " values for " + channels + " samples per pixel");
+        }
+        System.arraycopy(values, 0, out, 0, channels);
+        return out;
+    }
+
+    /**
      * Resolves the output crop. DefaultCropOrigin defaults to the ActiveArea
      * origin and DefaultCropSize to the ActiveArea size, per the DNG spec.
      *

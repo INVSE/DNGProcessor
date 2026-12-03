@@ -20,6 +20,8 @@ uniform vec3 neutralPoint; // The camera neutral
 // Transform
 uniform mat3 sensorToXYZ; // Color transform from sensor to XYZ.
 
+#include highlight
+
 const int demosaicArray[16] = int[](
     0, 1, 2, 3,
     1, 0, 3, 2,
@@ -92,48 +94,12 @@ vec3 demosaic(ivec2 xy) {
     return vec3(max(r, 0.0), g, max(b, 0.0));
 }
 
-vec3 convertSensorToIntermediate(ivec2 xy, vec3 sensor) {
-    // Use gainmap to increase dynamic range.
-    vec2 xyInterp = vec2(float(xy.x) / float(rawWidth), float(xy.y) / float(rawHeight));
-    vec4 gains = texture(gainMap, xyInterp);
-    vec3 neutralScaled = min(min(gains.x, gains.y), min(gains.z, gains.w)) * neutralPoint;
-
-    // Reconstruct channels that saturated at the sensor: the sampled green
-    // channel carries the highlight luminance, and the white-balance ratios
-    // keep the result neutral instead of magenta/cyan.
-    float clipThreshold = 0.995;
-    bool rClipped = sensor.r >= neutralScaled.r * clipThreshold;
-    bool gClipped = sensor.g >= neutralScaled.g * clipThreshold;
-    bool bClipped = sensor.b >= neutralScaled.b * clipThreshold;
-    if (rClipped && gClipped && bClipped) {
-        sensor = neutralScaled;
-    } else if (!gClipped) {
-        float reference = sensor.g / max(neutralScaled.g, 1e-5);
-        if (rClipped) {
-            sensor.r = reference * neutralScaled.r;
-        }
-        if (bClipped) {
-            sensor.b = reference * neutralScaled.b;
-        }
-    }
-
-    vec3 npf = sensor / neutralScaled;
-    sensor = min(sensor, neutralScaled);
-
-    // When both red and blue channels are above white point, assume green is too
-    // So extend dynamic range by scaling white point
-    // Use a bias so only high green values become higher
-    // In highlights, bias should be one
-    float bias = npf.g * npf.g * npf.g;
-    sensor *= mix(1.f, max(npf.r + npf.b, 2.f) * 0.5f, bias);
-
-    return sensor;
-}
-
 void main() {
     ivec2 xy = ivec2(gl_FragCoord.xy);
     ivec2 xyClamped = clamp(xy, ivec2(1), ivec2(rawWidth, rawHeight) - 2);
 
     vec3 sensor = demosaic(xyClamped);
-    intermediate = convertSensorToIntermediate(xy, sensor);
+    vec2 xyInterp = vec2(float(xy.x) / float(rawWidth), float(xy.y) / float(rawHeight));
+    vec4 gains = texture(gainMap, xyInterp);
+    intermediate = convertSensorToIntermediate(sensor, neutralPoint, gains);
 }

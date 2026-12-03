@@ -69,6 +69,12 @@ public class TIFF {
     /** PhotometricInterpretation for CFA (Bayer) data. */
     public static final int PHOTOMETRIC_CFA = 32803;
 
+    /**
+     * PhotometricInterpretation for demosaiced camera-native colour. The DNG
+     * spec stores one sample per colour channel (three for RGB, four for CMYK).
+     */
+    public static final int PHOTOMETRIC_LINEAR_RAW = 34892;
+
     public static final int TYPE_Byte = 1;
     public static final int TYPE_String = 2;
     public static final int TYPE_UInt_16 = 3;

@@ -64,8 +64,12 @@ public class StagePipeline implements AutoCloseable {
 
         // RAW -> XYZ -> xyY
         addStage(new PreProcess(raw));
-        addStage(new GreenDemosaic());
-        addStage(new ToIntermediate());
+        if (!sensor.linearRaw) {
+            // LinearRaw is already demosaiced: the green plane and the demosaic
+            // stage that builds the intermediate RGB texture are both skipped.
+            addStage(new GreenDemosaic());
+            addStage(new ToIntermediate());
+        }
         addStage(new ChromaFilter(colorspace.sensorToXYZ_D50));
         addStage(new EdgeMirror());
 
