@@ -1,0 +1,6 @@
+dng-check
+*.o
+*.hi
+build.log
+test/fixtures/
+test/__pycache__/
