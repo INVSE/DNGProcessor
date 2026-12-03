@@ -26,6 +26,7 @@ public class TIFF {
     public static final int TAG_PlanarConfiguration = 284;
     public static final int TAG_ResolutionUnit = 296;
     public static final int TAG_Software = 305;
+    public static final int TAG_DateTime = 306;
     public static final int TAG_Hardware = 306;
     public static final int TAG_SubIFDs = 330;
     public static final int TAG_CFARepeatPatternDim = 33421;

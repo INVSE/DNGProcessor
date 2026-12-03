@@ -10,7 +10,11 @@ import android.util.Rational;
 import android.util.SparseArray;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 
@@ -447,44 +451,33 @@ public class DngParser {
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_SAVE);
         String savePath = Path.processedPath(pref.savePath.get(), mFile);
+        File finalFile = new File(savePath);
+        File tempJpeg = new File(mContext.getCacheDir(),
+                "dngp-" + System.nanoTime() + ".jpg");
+
         try {
-            AtomicFile.write(new File(savePath), out ->
-                    argbOutput.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out));
+            try (FileOutputStream out = new FileOutputStream(tempJpeg)) {
+                if (!argbOutput.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
+                    throw new IOException("Bitmap.compress() produced no data");
+                }
+            }
+
+            NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_META);
+            writeExif(reader, tags, tempJpeg);
+
+            try {
+                AtomicFile.write(finalFile, out -> copy(tempJpeg, out));
+            } catch (IOException e) {
+                Log.e(TAG, "Failed to write " + savePath, e);
+                throw new ParseException("Could not write JPEG to " + savePath + ": "
+                        + e.getMessage());
+            }
         } catch (IOException e) {
-            Log.e(TAG, "Failed to write " + savePath, e);
-            throw new ParseException("Could not write JPEG to " + savePath + ": " + e.getMessage());
+            throw new ParseException("Could not encode JPEG: " + e.getMessage());
         } finally {
             argbOutput.recycle();
-        }
-
-        NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_META);
-        try {
-            ExifInterface newExif = new ExifInterface(savePath);
-            copyAttributes(reader.exif, newExif);
-
-            if (tags.get(TIFF.TAG_FocalLength) != null) {
-                newExif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH,
-                        tags.get(TIFF.TAG_FocalLength).getRational().toString());
-            }
-
-            if (tags.get(TIFF.TAG_FNumber) != null) {
-                newExif.setAttribute(ExifInterface.TAG_APERTURE_VALUE,
-                        tags.get(TIFF.TAG_FNumber).getRational().toString());
-            }
-
-            if (tags.get(TIFF.TAG_ExposureTime) != null) {
-                newExif.setAttribute(ExifInterface.TAG_EXPOSURE_TIME,
-                        String.valueOf(tags.get(TIFF.TAG_ExposureTime).getFloat()));
-            }
-
-            if (tags.get(TIFF.TAG_ISOSpeedRatings) != null) {
-                newExif.setAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
-                        String.valueOf(tags.get(TIFF.TAG_ISOSpeedRatings).getInt()));
-            }
-
-            newExif.saveAttributes();
-        } catch (Exception e) {
-            e.printStackTrace();
+            //noinspection ResultOfMethodCallIgnored
+            tempJpeg.delete();
         }
 
         mContext.sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE,
@@ -498,11 +491,33 @@ public class DngParser {
         String[] tags = {
                 ExifInterface.TAG_ORIENTATION,
                 ExifInterface.TAG_DATETIME,
+                ExifInterface.TAG_DATETIME_ORIGINAL,
                 ExifInterface.TAG_MAKE,
                 ExifInterface.TAG_MODEL,
                 ExifInterface.TAG_SOFTWARE,
                 ExifInterface.TAG_X_RESOLUTION,
                 ExifInterface.TAG_Y_RESOLUTION,
+                ExifInterface.TAG_RESOLUTION_UNIT,
+                ExifInterface.TAG_FOCAL_LENGTH,
+                ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,
+                ExifInterface.TAG_APERTURE_VALUE,
+                ExifInterface.TAG_F_NUMBER,
+                ExifInterface.TAG_EXPOSURE_TIME,
+                ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+                ExifInterface.TAG_EXPOSURE_PROGRAM,
+                ExifInterface.TAG_METERING_MODE,
+                ExifInterface.TAG_FLASH,
+                ExifInterface.TAG_WHITE_BALANCE,
+                ExifInterface.TAG_LENS_MAKE,
+                ExifInterface.TAG_LENS_MODEL,
+                ExifInterface.TAG_GPS_LATITUDE,
+                ExifInterface.TAG_GPS_LATITUDE_REF,
+                ExifInterface.TAG_GPS_LONGITUDE,
+                ExifInterface.TAG_GPS_LONGITUDE_REF,
+                ExifInterface.TAG_GPS_ALTITUDE,
+                ExifInterface.TAG_GPS_ALTITUDE_REF,
+                ExifInterface.TAG_GPS_TIMESTAMP,
+                ExifInterface.TAG_GPS_DATESTAMP,
         };
 
         for (String tag : tags) {
@@ -511,6 +526,79 @@ public class DngParser {
                 newExif.setAttribute(tag, value);
             }
         }
+    }
+
+    private static void writeExif(ByteReader.ReaderWithExif reader,
+                                  SparseArray<TIFFTag> tags, File jpeg) {
+        try {
+            ExifInterface newExif = new ExifInterface(jpeg.getAbsolutePath());
+            if (reader.exif != null) {
+                copyAttributes(reader.exif, newExif);
+            }
+
+            setString(newExif, ExifInterface.TAG_MAKE, tags, TIFF.TAG_Make);
+            setString(newExif, ExifInterface.TAG_MODEL, tags, TIFF.TAG_Model);
+            setString(newExif, ExifInterface.TAG_SOFTWARE, tags, TIFF.TAG_Software);
+            setString(newExif, ExifInterface.TAG_DATETIME, tags, TIFF.TAG_DateTime);
+            setString(newExif, ExifInterface.TAG_DATETIME_ORIGINAL, tags,
+                    TIFF.TAG_DateTimeOriginal);
+
+            TIFFTag orientation = tags.get(TIFF.TAG_Orientation);
+            if (orientation != null && newExif.getAttribute(ExifInterface.TAG_ORIENTATION) == null) {
+                newExif.setAttribute(ExifInterface.TAG_ORIENTATION,
+                        String.valueOf(orientation.getInt()));
+            }
+
+            TIFFTag focalLength = tags.get(TIFF.TAG_FocalLength);
+            if (focalLength != null) {
+                newExif.setAttribute(ExifInterface.TAG_FOCAL_LENGTH,
+                        focalLength.getRational().toString());
+            }
+
+            TIFFTag fNumber = tags.get(TIFF.TAG_FNumber);
+            if (fNumber != null) {
+                newExif.setAttribute(ExifInterface.TAG_APERTURE_VALUE,
+                        fNumber.getRational().toString());
+            }
+
+            TIFFTag exposureTime = tags.get(TIFF.TAG_ExposureTime);
+            if (exposureTime != null) {
+                newExif.setAttribute(ExifInterface.TAG_EXPOSURE_TIME,
+                        String.valueOf(exposureTime.getFloat()));
+            }
+
+            TIFFTag iso = tags.get(TIFF.TAG_ISOSpeedRatings);
+            if (iso != null) {
+                newExif.setAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+                        String.valueOf(iso.getInt()));
+            }
+
+            newExif.saveAttributes();
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to write EXIF metadata", e);
+        }
+    }
+
+    private static void setString(ExifInterface exif, String exifTag,
+                                  SparseArray<TIFFTag> tags, int tiffTag) {
+        if (exif.getAttribute(exifTag) != null) {
+            return;
+        }
+        TIFFTag value = tags.get(tiffTag);
+        if (value != null) {
+            exif.setAttribute(exifTag, value.toString());
+        }
+    }
+
+    private static boolean copy(File source, OutputStream out) throws IOException {
+        try (InputStream in = new FileInputStream(source)) {
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+        }
+        return true;
     }
 
 }
