@@ -85,11 +85,17 @@ file manager — and the selected file is decoded once, then rendered through th
 output stage at screen resolution. **Open** in the top bar (also in the overflow menu) replaces the
 loaded file at any time.
 
-- **A/B against v5.** Drag the orange divider to compare the v5 reference (Natural preset, neutral
-  saturation, film off) with the current look. **Hold for V5** shows the reference full-frame.
-- **Looks.** Film chips, Natural/Boosted, per-hue saturation and the noise/LCE switches re-render only
-  the v5 output stage from the cached demosaic/analysis/blur intermediate. On the emulator with host
-  GPU a look change takes 40–80 ms; the first preview of a 12 MP DNG takes a few seconds.
+- **A/B against the phone preview.** The left side is the JPEG preview embedded in the DNG — the
+  image the phone's gallery shows — and the right side is the app's conversion. Drag the orange
+  divider to compare, or use **A/B** / **Hold for default**. If a DNG has no embedded preview, the
+  comparison controls are disabled.
+- **Color balance.** Three Capture One-style wheels for shadows, midtones and highlights. Each wheel
+  sets hue and saturation, with a separate light slider. The grade is applied after film emulation,
+  so it also tints black-and-white looks. All values are persisted and used by background
+  conversions.
+- **Looks.** Film chips, Natural/Boosted and the noise/LCE switches re-render only the output stage
+  from the cached demosaic/analysis/blur intermediate. On the emulator with host GPU a look change
+  takes 40–80 ms; the first preview of a 12 MP DNG takes a few seconds.
 - **Batch.** The picker accepts several files; **Process** applies the current look to all of them.
   The overflow menu shows the in-session queue and the last error.
 - **Full-quality export.** The preview is a screen-resolution look preview. **Process** runs the same

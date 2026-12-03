@@ -34,6 +34,15 @@ uniform sampler2D hist;
 uniform float histFactor;
 uniform int filmProfile; // 0 off, 1 Portra 400, 2 Velvia 50, 3 HP5 Plus
 
+// Capture One-style three-way color balance (display-referred sRGB).
+uniform int colorGradeEnabled;
+uniform vec3 shadowTint;
+uniform vec3 midTint;
+uniform vec3 highTint;
+uniform float shadowLift;
+uniform float midLift;
+uniform float highLift;
+
 // Size
 uniform ivec2 outOffset;
 // 1,1 for the full-size export; cropSize / previewSize for the live preview.
@@ -352,6 +361,19 @@ vec3 gammaCorrectPixel(vec3 rgb) {
     return ret;
 }
 
+vec3 colorGrade(vec3 c) {
+    float l = dot(c, vec3(0.2126f, 0.7152f, 0.0722f));
+    float wS = 1.f - smoothstep(0.f, 0.5f, l);
+    float wH = smoothstep(0.5f, 1.f, l);
+    float wM = max(0.f, 1.f - wS - wH);
+
+    c += vec3(shadowLift * wS + midLift * wM + highLift * wH);
+    c *= mix(vec3(1.f), shadowTint, wS);
+    c *= mix(vec3(1.f), midTint, wM);
+    c *= mix(vec3(1.f), highTint, wH);
+    return clamp(c, 0.f, 1.f);
+}
+
 #include film
 
 void main() {
@@ -382,5 +404,9 @@ void main() {
 
     // Apply tonemap after gamma correction, then the optional film-stock look.
     vec3 encoded = tonemap(gammaCorrectPixel(sRGB));
-    color = vec4(filmEmulate(encoded, filmProfile, xy), 1.f);
+    encoded = filmEmulate(encoded, filmProfile, xy);
+    if (colorGradeEnabled == 1) {
+        encoded = colorGrade(encoded);
+    }
+    color = vec4(encoded, 1.f);
 }

@@ -20,6 +20,10 @@ import amirz.dngprocessor.params.ProcessParams;
 public final class DngDocument {
     public final amirz.dngprocessor.legacy.params.SensorParams sensor;
     public final byte[] raw;
+    /** Embedded JPEG preview (IFD0), or null when the DNG has none. */
+    public final byte[] previewJpeg;
+    /** DNG orientation tag (1..8), applied to the preview bitmaps. */
+    public final int orientation;
     public final SparseArray<TIFFTag> tags;
     public final ByteReader.ReaderWithExif reader;
     public final DeviceMap.Device device;
@@ -29,11 +33,14 @@ public final class DngDocument {
     public final Uri uri;
 
     DngDocument(amirz.dngprocessor.legacy.params.SensorParams sensor, byte[] raw,
+                byte[] previewJpeg, int orientation,
                 SparseArray<TIFFTag> tags, ByteReader.ReaderWithExif reader,
                 DeviceMap.Device device, int cropWidth, int cropHeight,
                 String name, Uri uri) {
         this.sensor = sensor;
         this.raw = raw;
+        this.previewJpeg = previewJpeg;
+        this.orientation = orientation;
         this.tags = tags;
         this.reader = reader;
         this.device = device;
@@ -66,6 +73,9 @@ public final class DngDocument {
         legacy.denoiseFactor = tuned.denoiseFactor;
         legacy.lce = tuned.lce;
         legacy.filmProfile = tuned.filmProfile;
+        legacy.wheelHue = Arrays.copyOf(settings.wheelHue, settings.wheelHue.length);
+        legacy.wheelSat = Arrays.copyOf(settings.wheelSat, settings.wheelSat.length);
+        legacy.wheelLum = Arrays.copyOf(settings.wheelLum, settings.wheelLum.length);
         return legacy;
     }
 }

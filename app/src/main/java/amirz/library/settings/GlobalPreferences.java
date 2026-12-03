@@ -91,7 +91,8 @@ public abstract class GlobalPreferences {
 
         @Override
         void load(SharedPreferences prefs, String key, TypedValue defaultValue) {
-           value = prefs.getBoolean(key, defaultValue.data == 1);
+            // Bool resources are stored as 0/-1, not 0/1.
+            value = prefs.getBoolean(key, defaultValue.data != 0);
         }
     }
 

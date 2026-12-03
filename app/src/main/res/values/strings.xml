@@ -81,7 +81,7 @@
     <string name="status_error">Error</string>
 
     <string name="empty_title">No image loaded</string>
-    <string name="empty_subtitle">Open a DNG to preview the look, compare it with the v5 reference, then process.</string>
+    <string name="empty_subtitle">Open a DNG to preview the look, compare it with the default rendering, then process.</string>
     <string name="empty_permission_title">Storage access needed</string>
     <string name="empty_permission_body">The app writes JPEGs to your chosen folder and watches for new DNG files. It never uses the network.</string>
     <string name="empty_watcher_on">Background watching is on. New DNG files are converted automatically.</string>
@@ -98,8 +98,13 @@
 
     <string name="section_look">Look</string>
     <string name="section_mode">Mode</string>
-    <string name="section_color">Color</string>
+    <string name="section_color">Color balance</string>
     <string name="section_detail">Detail</string>
+    <string name="wheel_shadows">Shadows</string>
+    <string name="wheel_midtones">Midtones</string>
+    <string name="wheel_highlights">Highlights</string>
+    <string name="wheel_light">L</string>
+    <string name="wheel_hint">Applies to background conversions</string>
     <string name="mode_neutral">Neutral</string>
     <string name="mode_natural">Natural</string>
     <string name="mode_boosted">Boosted</string>
@@ -120,9 +125,9 @@
     <string name="detail_denoise">Noise reduction</string>
     <string name="detail_lce">Local contrast</string>
 
-    <string name="preview_v5">V5 ref</string>
+    <string name="preview_default">Default</string>
     <string name="preview_edited">Edited</string>
-    <string name="preview_hold">Hold for V5</string>
+    <string name="preview_hold">Hold for default</string>
     <string name="preview_badge">Live preview</string>
     <string name="preview_loading">Decoding DNG…</string>
     <string name="preview_rendering">Rendering…</string>
@@ -150,5 +155,5 @@
     <string name="delete_confirm_enable">Delete originals</string>
 
     <string name="about_title">About</string>
-    <string name="about_body">DNG Processor 26 renders CFA DNG files with the embedded upstream v5 pipeline and writes JPEG quality 95. The preview uses the same shaders; the final export runs at full resolution.\n\nLinearRaw DNGs and SamplesPerPixel above 1 are rejected because they have no v5 renderer.</string>
+    <string name="about_body">DNG Processor converts RAW photos to JPEG on this phone. Nothing is uploaded anywhere; the app has no internet permission.\n\nIt can watch for new DNG files and convert them in the background with the look you set here, or you can open one file and process it manually. The default preview is the image your phone already shows for the DNG; the edited preview uses the app\'s own conversion.\n\nOnly standard Bayer DNG files are supported. Other RAW formats are skipped with an error.</string>
 </resources>

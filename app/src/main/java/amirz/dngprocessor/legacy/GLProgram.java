@@ -329,6 +329,71 @@ public class GLProgram extends GLProgramBase {
         seti("filmProfile", filmProfile);
     }
 
+    /**
+     * Three-way color balance. Hue/saturation build an RGB tint normalized to
+     * unit luma; luminance is an additive lift in display space. Neutral wheels
+     * set colorGradeEnabled=0, keeping the export path pixel-identical.
+     */
+    public void setColorWheels(float[] hue, float[] sat, float[] lum) {
+        boolean enabled = false;
+        for (int i = 0; i < 3; i++) {
+            float h = hue[i] % 360f;
+            if (h < 0f) {
+                h += 360f;
+            }
+            float s = Math.max(0f, Math.min(1f, sat[i]));
+            float[] rgb = hsvToRgb(h, 1f, 1f);
+            float luma = 0.2126f * rgb[0] + 0.7152f * rgb[1] + 0.0722f * rgb[2];
+            if (luma < 0.001f) {
+                luma = 0.001f;
+            }
+            for (int c = 0; c < 3; c++) {
+                rgb[c] = 1f + (rgb[c] / luma - 1f) * s;
+            }
+            if (s > 0.0001f || Math.abs(lum[i]) > 0.0001f) {
+                enabled = true;
+            }
+            switch (i) {
+                case 0:
+                    setf("shadowTint", rgb[0], rgb[1], rgb[2]);
+                    setf("shadowLift", lum[0] * 0.25f);
+                    break;
+                case 1:
+                    setf("midTint", rgb[0], rgb[1], rgb[2]);
+                    setf("midLift", lum[1] * 0.25f);
+                    break;
+                default:
+                    setf("highTint", rgb[0], rgb[1], rgb[2]);
+                    setf("highLift", lum[2] * 0.25f);
+                    break;
+            }
+        }
+        seti("colorGradeEnabled", enabled ? 1 : 0);
+    }
+
+    private static float[] hsvToRgb(float h, float s, float v) {
+        float c = v * s;
+        float x = c * (1f - Math.abs((h / 60f) % 2f - 1f));
+        float m = v - c;
+        float r;
+        float g;
+        float b;
+        if (h < 60f) {
+            r = c; g = x; b = 0f;
+        } else if (h < 120f) {
+            r = x; g = c; b = 0f;
+        } else if (h < 180f) {
+            r = 0f; g = c; b = x;
+        } else if (h < 240f) {
+            r = 0f; g = x; b = c;
+        } else if (h < 300f) {
+            r = x; g = 0f; b = c;
+        } else {
+            r = c; g = 0f; b = x;
+        }
+        return new float[] {r + m, g + m, b + m};
+    }
+
     public void intermediateToOutput(int outWidth, int y, int height) {
         glViewport(0, 0, outWidth, height);
         seti("yOffset", y);

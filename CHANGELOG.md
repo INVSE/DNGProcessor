@@ -8,6 +8,10 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 
 ### Fixed
 
+- Boolean preference defaults were compared against `1`, but Android stores a
+  `true` bool resource as `-1`. On a clean install **Noise reduction** and **Local contrast** were
+  therefore off while the settings UI showed them on. The defaults now load correctly, and the
+  export is pixel-identical to the pre-darkroom build with both enabled.
 - Film emulation was only wired into the LinearRaw `StagePipeline`; standard CFA DNGs rendered by
   the v5 path ignored the setting. The v5 output shader now includes the shared
   `import_film.glsl` and receives the `filmProfile` uniform, so background and manual conversions
@@ -18,15 +22,18 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 
 - **Darkroom screen.** The app now opens into a single darkroom instead of a settings list: the
   loaded DNG is rendered through the v5 output stage at screen resolution, with film-stock chips,
-  Natural/Boosted, eight per-hue saturation sliders and noise/LCE switches. Look changes re-render
-  only the v5 output stage from a cached intermediate; a look change takes 40–80 ms on the test
-  emulator, while the first preview of a 12 MP DNG takes a few seconds.
+  Natural/Boosted, three-way color balance and noise/LCE switches. Look changes re-render only the
+  v5 output stage from a cached intermediate; a look change takes 40–80 ms on the test emulator,
+  while the first preview of a 12 MP DNG takes a few seconds.
+- **Color balance wheels.** Shadows, midtones and highlights each get a hue/saturation wheel and a
+  light slider. The grade is applied after film emulation, so it also tints black-and-white looks.
+  Values are stored in preferences and used by background conversions.
 - **Open stays available.** A permanent **Open** action in the top bar (also in the overflow menu)
   replaces the loaded DNG without restarting the app.
-- **Live A/B against v5.** The preview is split between the v5 reference (Natural preset, neutral
-  saturation, film off) and the current look. Drag the orange divider, use **A/B** to toggle the
-  split, or hold **Hold for V5** to see the reference full-frame. The reference and the edit come
-  from the same embedded v5 shaders, not a separate approximation.
+- **Live A/B against the phone's DNG preview.** The left side is the JPEG preview embedded in the
+  DNG — the image the phone's gallery shows — and the right side is the app's conversion. Drag the
+  orange divider, use **A/B** to toggle the split, or hold **Hold for default** to see the reference
+  full-frame. DNGs without an embedded preview disable the comparison controls.
 - **Batch selection and queue.** The picker accepts several DNGs; **Process** applies the current
   look to all of them. The overflow menu shows the in-session queue with per-file state and error
   text.
@@ -45,12 +52,14 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
   theme. The old settings-first launch, its light `Theme.Material.Settings` chrome and the
   `MainActivity.recreate()` finish/start workaround are gone.
 - `DngParser` is split into `parseDocument()` and the export renderer. `DngDocument` keeps the raw
-  samples, sensor parameters and TIFF tags, so the preview and the export share one parse path and
-  one set of device corrections.
+  samples, embedded preview JPEG, orientation, sensor parameters and TIFF tags, so the preview and
+  the export share one parse path and one set of device corrections.
 - The v5 output shader takes a `renderScale` uniform. Export passes `1,1` and keeps the original
   integer sampling path; the preview samples the cached intermediate at screen resolution. The
   export remains pixel-identical to the pre-preview build on the same DNG (mean absolute difference
   0, max 0).
+- The **About** text no longer talks about upstream releases or internal renderer versions; it
+  describes what the app does, that it stays offline, and which DNGs it accepts.
 
 ### Removed
 
@@ -61,6 +70,8 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
   LinearRaw has no v5 renderer and is now rejected with a clear parser error instead of falling back
   to the 2021 path.
 - **Exposure fusion** and **AHE** settings, which only the 2021 pipeline consumed.
+- The per-hue **Saturation map** screen and its reset action. The darkroom's three-way color balance
+  replaces it; the stored map is kept neutral so old values cannot silently change the image.
 
 ## [26 v1203] - 2026-12-03
 

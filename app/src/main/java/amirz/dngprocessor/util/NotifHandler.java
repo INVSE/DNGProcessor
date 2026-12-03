@@ -32,6 +32,7 @@ public class NotifHandler {
     }
 
     public static void create(Service service, String name) {
+        createChannel(service);
         ConversionStatus.begin(name);
         PendingIntent pendingIntent = PendingIntent.getActivity(service, 0,
                 new Intent(service, MainActivity.class)

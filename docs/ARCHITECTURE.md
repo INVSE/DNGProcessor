@@ -44,7 +44,7 @@ The original RAW is not modified unless **Delete original** is enabled. The outp
 | `parser/ByteReader` | Reads the content URI into memory and builds an `ExifInterface`. |
 | `parser/TagParser`, `parser/TIFF`, `parser/TIFFTag` | Minimal TIFF/IFD reader. |
 | `parser/DngParser` | Extracts sensor metadata and device overrides (`parseDocument`), renders the export, writes JPEG/EXIF. |
-| `parser/DngDocument` | Parsed raw samples, sensor parameters, TIFF tags and the device profile shared by export and preview; builds the v5 process parameters. |
+| `parser/DngDocument` | Parsed raw samples, embedded preview JPEG, orientation, sensor parameters, TIFF tags and the device profile shared by export and preview; builds the v5 process parameters. |
 | `parser/OpcodeList` | Parses DNG opcode lists 1-3 (big-endian container) and applies gain, vignette, bad-pixel, line and table opcodes to the decoded samples. |
 | `parser/LosslessJpeg` | Decodes SOF3 lossless JPEG blocks for `Compression = 7` DNGs. |
 | `parser/UncompressedReader` | Expands uncompressed CFA strips (8/10/12/14/16-bit, packed as in TIFF 6.0) into the 16-bit pipeline buffer. |
@@ -93,10 +93,19 @@ saturation and film color are representative, but grain-level denoise and sharpe
 reduced resolution. Export remains full-resolution and is pixel-identical to the pre-preview build
 on the same DNG.
 
-The v5 reference bitmap in the compare view is rendered from the same document with
-`Preferences.v5Baseline()`: Natural preset, neutral saturation, saturation limit 0.95, denoise on,
-LCE on, film off. Device-specific saturation corrections are still applied, because they are part
-of v5's rendering for that device.
+`DngParser.extractPreview()` copies the IFD0 YCbCr JPEG preview out of the file before the SubIFD
+merge drops the preview layout; `PreviewSession` decodes it with `BitmapFactory`, scales it to the
+raw crop aspect and uses it as the **Default** side of the compare view. This is the image the
+phone's gallery shows for a DNG. DNGs without an embedded preview leave the comparison disabled.
+Both preview bitmaps are rotated by `DngDocument.orientation` before they reach the view, so a
+portrait DNG does not show sideways.
+
+The output shader has a final grade stage after `filmEmulate`. Three `ColorWheelView`s write hue,
+saturation and light into `EditSettings`; `DngDocument.buildProcess` copies them into
+`legacy/params/ProcessParams`; `GLProgram.setColorWheels` converts each wheel to a unit-luma RGB
+tint plus an additive lift. Neutral wheels set `colorGradeEnabled = 0`, so the stage is a no-op and
+export parity is preserved. Because the grade runs after film, it can also tint an HP5 or other
+black-and-white look.
 
 While a document is open, the preview holds full-resolution FP16 intermediates in addition to the
 preview bitmaps; this is why the app keeps `largeHeap`. Closing or replacing the document releases

@@ -14,6 +14,8 @@ import android.preference.PreferenceFragment;
 import android.preference.SwitchPreference;
 import android.text.TextUtils;
 
+import java.util.Arrays;
+
 import amirz.dngprocessor.params.EditSettings;
 import amirz.dngprocessor.scheduler.DngParseService;
 import amirz.dngprocessor.util.LocaleHelper;
@@ -92,6 +94,25 @@ public class Preferences extends GlobalPreferences {
     public final FloatRef saturationLimit =
             new FloatRef(R.string.pref_saturation_limit,
                     R.integer.pref_saturation_limit_default);
+
+    public final FloatRef wheelShadowHue =
+            new FloatRef(R.string.pref_wheel_shadow_hue, R.integer.pref_wheel_hue_default);
+    public final FloatRef wheelShadowSat =
+            new FloatRef(R.string.pref_wheel_shadow_sat, R.integer.pref_wheel_sat_default);
+    public final FloatRef wheelShadowLum =
+            new FloatRef(R.string.pref_wheel_shadow_lum, R.integer.pref_wheel_lum_default);
+    public final FloatRef wheelMidHue =
+            new FloatRef(R.string.pref_wheel_mid_hue, R.integer.pref_wheel_hue_default);
+    public final FloatRef wheelMidSat =
+            new FloatRef(R.string.pref_wheel_mid_sat, R.integer.pref_wheel_sat_default);
+    public final FloatRef wheelMidLum =
+            new FloatRef(R.string.pref_wheel_mid_lum, R.integer.pref_wheel_lum_default);
+    public final FloatRef wheelHighHue =
+            new FloatRef(R.string.pref_wheel_high_hue, R.integer.pref_wheel_hue_default);
+    public final FloatRef wheelHighSat =
+            new FloatRef(R.string.pref_wheel_high_sat, R.integer.pref_wheel_sat_default);
+    public final FloatRef wheelHighLum =
+            new FloatRef(R.string.pref_wheel_high_lum, R.integer.pref_wheel_lum_default);
 
     /*
      * PIPELINE
@@ -192,23 +213,6 @@ public class Preferences extends GlobalPreferences {
                         return false;
                     });
 
-            findPreference(getString(R.string.pref_saturation_reset))
-                    .setOnPreferenceClickListener(p -> {
-                        Preferences pref = global();
-                        pref.reset(Utilities.prefs(activity), activity.getResources(), ctx -> {
-                            ctx.reset(pref.saturationRed);
-                            ctx.reset(pref.saturationYellow);
-                            ctx.reset(pref.saturationGreen);
-                            ctx.reset(pref.saturationCyan);
-                            ctx.reset(pref.saturationBlue);
-                            ctx.reset(pref.saturationIndigo);
-                            ctx.reset(pref.saturationViolet);
-                            ctx.reset(pref.saturationMagenta);
-                        });
-                        activity.recreate();
-                        return true;
-                    });
-
             findPreference(getString(R.string.pref_language))
                     .setOnPreferenceChangeListener((p, value) -> {
                         LocaleHelper.setLanguage(activity, (String) value);
@@ -290,17 +294,22 @@ public class Preferences extends GlobalPreferences {
         EditSettings settings = new EditSettings();
         settings.postProcess = postProcess().ordinal();
         settings.filmProfile = filmProfile().ordinal();
-        settings.saturationMap[0] = pref.saturationRed.get();
-        settings.saturationMap[1] = pref.saturationYellow.get();
-        settings.saturationMap[2] = pref.saturationGreen.get();
-        settings.saturationMap[3] = pref.saturationCyan.get();
-        settings.saturationMap[4] = pref.saturationBlue.get();
-        settings.saturationMap[5] = pref.saturationIndigo.get();
-        settings.saturationMap[6] = pref.saturationViolet.get();
-        settings.saturationMap[7] = pref.saturationMagenta.get();
+        // The old per-hue map is hidden; the darkroom's three-way color
+        // balance is the only color control now. Keep the map neutral so old
+        // preferences cannot silently alter the image.
+        Arrays.fill(settings.saturationMap, 1f);
         settings.satLimit = pref.saturationLimit.get();
         settings.denoiseFactor = pref.noiseReduce.get() ? 100 : 0;
         settings.lce = pref.lce.get();
+        settings.wheelHue[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowHue.get();
+        settings.wheelSat[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowSat.get();
+        settings.wheelLum[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowLum.get();
+        settings.wheelHue[EditSettings.WHEEL_MIDTONES] = pref.wheelMidHue.get();
+        settings.wheelSat[EditSettings.WHEEL_MIDTONES] = pref.wheelMidSat.get();
+        settings.wheelLum[EditSettings.WHEEL_MIDTONES] = pref.wheelMidLum.get();
+        settings.wheelHue[EditSettings.WHEEL_HIGHLIGHTS] = pref.wheelHighHue.get();
+        settings.wheelSat[EditSettings.WHEEL_HIGHLIGHTS] = pref.wheelHighSat.get();
+        settings.wheelLum[EditSettings.WHEEL_HIGHLIGHTS] = pref.wheelHighLum.get();
         return settings;
     }
 
@@ -351,6 +360,24 @@ public class Preferences extends GlobalPreferences {
         editor.putBoolean(context.getString(R.string.pref_noise_reduce),
                 settings.denoiseFactor > 0);
         editor.putBoolean(context.getString(R.string.pref_lce), settings.lce);
+        editor.putString(context.getString(R.string.pref_wheel_shadow_hue),
+                Float.toString(settings.wheelHue[EditSettings.WHEEL_SHADOWS]));
+        editor.putString(context.getString(R.string.pref_wheel_shadow_sat),
+                Float.toString(settings.wheelSat[EditSettings.WHEEL_SHADOWS]));
+        editor.putString(context.getString(R.string.pref_wheel_shadow_lum),
+                Float.toString(settings.wheelLum[EditSettings.WHEEL_SHADOWS]));
+        editor.putString(context.getString(R.string.pref_wheel_mid_hue),
+                Float.toString(settings.wheelHue[EditSettings.WHEEL_MIDTONES]));
+        editor.putString(context.getString(R.string.pref_wheel_mid_sat),
+                Float.toString(settings.wheelSat[EditSettings.WHEEL_MIDTONES]));
+        editor.putString(context.getString(R.string.pref_wheel_mid_lum),
+                Float.toString(settings.wheelLum[EditSettings.WHEEL_MIDTONES]));
+        editor.putString(context.getString(R.string.pref_wheel_high_hue),
+                Float.toString(settings.wheelHue[EditSettings.WHEEL_HIGHLIGHTS]));
+        editor.putString(context.getString(R.string.pref_wheel_high_sat),
+                Float.toString(settings.wheelSat[EditSettings.WHEEL_HIGHLIGHTS]));
+        editor.putString(context.getString(R.string.pref_wheel_high_lum),
+                Float.toString(settings.wheelLum[EditSettings.WHEEL_HIGHLIGHTS]));
         editor.apply();
         reload(context);
     }

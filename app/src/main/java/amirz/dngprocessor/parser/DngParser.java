@@ -275,6 +275,16 @@ public class DngParser {
 
         SparseArray<TIFFTag> tags = TagParser.parse(wrap);
 
+        // IFD0 is normally a YCbCr JPEG preview. Capture it before the SubIFD
+        // merge drops the preview layout; it is the image the phone shows for
+        // this DNG and the reference for the darkroom comparison.
+        byte[] previewJpeg = extractPreview(wrap, tags);
+        int orientation = 1;
+        TIFFTag orientationTag = tags.get(TIFF.TAG_Orientation);
+        if (orientationTag != null) {
+            orientation = orientationTag.getInt();
+        }
+
         TIFFTag subIFD = tags.get(TIFF.TAG_SubIFDs);
         TIFFTag type = tags.get(TIFF.TAG_NewSubfileType);
         if (subIFD != null && type != null && type.getInt() == 1) {
@@ -487,7 +497,8 @@ public class DngParser {
         wrap = null;
         reader.releaseBuffer();
 
-        return new DngDocument(legacySensor, rawImageInput, tags, reader, device,
+        return new DngDocument(legacySensor, rawImageInput, previewJpeg, orientation,
+                tags, reader, device,
                 crop[2], crop[3], mFile, mUri);
     }
 
@@ -559,6 +570,75 @@ public class DngParser {
                 Uri.fromFile(new File(savePath))));
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + ADD_STEPS);
+    }
+
+    /**
+     * Returns the strip bytes of a YCbCr JPEG preview, or null when IFD0 is
+     * not a preview. DNG previews use Compression=7 too, so the JPEG markers
+     * distinguish a baseline preview from lossless-JPEG raw data.
+     */
+    private static byte[] extractPreview(ByteBuffer wrap, SparseArray<TIFFTag> tags) {
+        TIFFTag photometric = tags.get(TIFF.TAG_PhotometricInterpretation);
+        TIFFTag compression = tags.get(TIFF.TAG_Compression);
+        if (photometric == null || photometric.getInt() != 6
+                || compression == null
+                || (compression.getInt() != 6 && compression.getInt() != 7)) {
+            return null;
+        }
+
+        TIFFTag offsetsTag = tags.get(TIFF.TAG_StripOffsets);
+        TIFFTag countsTag = tags.get(TIFF.TAG_StripByteCounts);
+        if (offsetsTag == null || countsTag == null) {
+            return null;
+        }
+        int[] offsets = offsetsTag.getIntArray();
+        int[] counts = countsTag.getIntArray();
+        if (offsets.length == 0 || offsets.length != counts.length) {
+            return null;
+        }
+
+        long total = 0;
+        for (int count : counts) {
+            total += count;
+        }
+        if (total <= 0 || total > 16 * 1024 * 1024) {
+            return null;
+        }
+
+        byte[] source = wrap.array();
+        int base = wrap.arrayOffset();
+        int limit = base + wrap.limit();
+        byte[] preview = new byte[(int) total];
+        int position = 0;
+        for (int i = 0; i < offsets.length; i++) {
+            int start = base + offsets[i];
+            int end = start + counts[i];
+            if (offsets[i] < 0 || counts[i] <= 0 || start < base || end > limit) {
+                return null;
+            }
+            System.arraycopy(source, start, preview, position, counts[i]);
+            position += counts[i];
+        }
+
+        return isBaselineJpeg(preview) ? preview : null;
+    }
+
+    private static boolean isBaselineJpeg(byte[] data) {
+        if (data.length < 4 || (data[0] & 0xff) != 0xff || (data[1] & 0xff) != 0xd8) {
+            return false;
+        }
+        for (int i = 2; i + 1 < data.length; i++) {
+            if ((data[i] & 0xff) == 0xff) {
+                int marker = data[i + 1] & 0xff;
+                if (marker == 0xc3) {
+                    return false; // lossless JPEG, i.e. raw data
+                }
+                if (marker == 0xc0 || marker == 0xc1 || marker == 0xc2 || marker == 0xda) {
+                    return true;
+                }
+            }
+        }
+        return true;
     }
 
     private static Rational toRational(float value) {

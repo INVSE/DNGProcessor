@@ -38,8 +38,10 @@ import amirz.dngprocessor.scheduler.ConversionStatus;
 import amirz.dngprocessor.scheduler.DngParseService;
 import amirz.dngprocessor.scheduler.DngScanJob;
 import amirz.dngprocessor.ui.CompareView;
+import amirz.dngprocessor.ui.ColorWheelView;
 import amirz.dngprocessor.ui.PreviewSession;
 import amirz.dngprocessor.util.LocaleHelper;
+import amirz.dngprocessor.util.NotifHandler;
 import amirz.dngprocessor.util.Path;
 import amirz.dngprocessor.util.Utilities;
 
@@ -85,30 +87,19 @@ public class MainActivity extends Activity {
     private TextView mPreviewError;
     private LinearLayout mFilmStrip;
     private LinearLayout mModeStrip;
-    private LinearLayout mHueContainer;
+    private LinearLayout mWheelContainer;
     private Switch mDenoiseSwitch;
     private Switch mLceSwitch;
     private TextView mResetLook;
     private TextView mMetaText;
     private TextView mProcessButton;
 
-    private final int[] mHueNames = {
-            R.string.hue_red, R.string.hue_yellow, R.string.hue_green,
-            R.string.hue_cyan, R.string.hue_blue, R.string.hue_indigo,
-            R.string.hue_violet, R.string.hue_magenta
+    private static final int[] WHEEL_LABELS = {
+            R.string.wheel_shadows, R.string.wheel_midtones, R.string.wheel_highlights
     };
-    private final int[] mHueColors = {
-            0xFFFF5B57, 0xFFE6C84F, 0xFF4FBF6A, 0xFF46BFC4,
-            0xFF4F7FE6, 0xFF7A6BE6, 0xFFA45FE0, 0xFFE05FA8
-    };
-    private final int[] mHueKeys = {
-            R.string.pref_saturation_r, R.string.pref_saturation_y,
-            R.string.pref_saturation_g, R.string.pref_saturation_c,
-            R.string.pref_saturation_b, R.string.pref_saturation_i,
-            R.string.pref_saturation_v, R.string.pref_saturation_m
-    };
-    private final SeekBar[] mHueSeek = new SeekBar[EditSettings.SATURATION_STEPS];
-    private final TextView[] mHueValue = new TextView[EditSettings.SATURATION_STEPS];
+    private final ColorWheelView[] mWheels = new ColorWheelView[EditSettings.WHEEL_COUNT];
+    private final SeekBar[] mWheelLight = new SeekBar[EditSettings.WHEEL_COUNT];
+    private final TextView[] mWheelLightValue = new TextView[EditSettings.WHEEL_COUNT];
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -121,6 +112,7 @@ public class MainActivity extends Activity {
         Preferences.reload(this);
         setContentView(R.layout.activity_darkroom);
         mLocaleGeneration = LocaleHelper.generation();
+        NotifHandler.createChannel(this);
 
         bindViews();
         mSettings = Preferences.editSettings();
@@ -205,7 +197,7 @@ public class MainActivity extends Activity {
         mPreviewError = findViewById(R.id.previewError);
         mFilmStrip = findViewById(R.id.filmStrip);
         mModeStrip = findViewById(R.id.modeStrip);
-        mHueContainer = findViewById(R.id.hueContainer);
+        mWheelContainer = findViewById(R.id.wheelContainer);
         mDenoiseSwitch = findViewById(R.id.denoiseSwitch);
         mLceSwitch = findViewById(R.id.lceSwitch);
         mResetLook = findViewById(R.id.resetLook);
@@ -289,57 +281,76 @@ public class MainActivity extends Activity {
             mModeStrip.addView(chip, lp);
         }
 
-        for (int i = 0; i < EditSettings.SATURATION_STEPS; i++) {
+        for (int i = 0; i < EditSettings.WHEEL_COUNT; i++) {
             final int index = i;
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(1), 0, dp(1));
+            LinearLayout block = new LinearLayout(this);
+            block.setOrientation(LinearLayout.VERTICAL);
+            block.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
 
-            View swatch = new View(this);
-            LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams(dp(4), dp(22));
-            swatchLp.setMarginEnd(dp(10));
-            swatch.setBackgroundColor(mHueColors[i]);
-            row.addView(swatch, swatchLp);
+            TextView label = new TextView(this);
+            label.setText(WHEEL_LABELS[i]);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+            label.setTextColor(getColor(R.color.text_dim));
+            label.setAllCaps(true);
+            label.setLetterSpacing(0.08f);
+            label.setMaxLines(1);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            label.setGravity(android.view.Gravity.CENTER);
+            block.addView(label, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            TextView name = new TextView(this);
-            name.setText(mHueNames[i]);
-            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-            name.setTextColor(getColor(R.color.text_dim));
-            name.setAllCaps(true);
-            name.setLetterSpacing(0.1f);
-            name.setMaxLines(1);
-            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(dp(84),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            row.addView(name, nameLp);
+            ColorWheelView wheel = new ColorWheelView(this);
+            LinearLayout.LayoutParams wheelLp = new LinearLayout.LayoutParams(dp(84), dp(84));
+            wheelLp.topMargin = dp(4);
+            wheel.setLayoutParams(wheelLp);
+            wheel.setColor(mSettings.wheelHue[i], mSettings.wheelSat[i]);
+            wheel.setListener((hue, saturation, committed) -> {
+                mSettings.wheelHue[index] = hue;
+                mSettings.wheelSat[index] = saturation;
+                if (committed) {
+                    persistAndRender();
+                } else {
+                    schedulePreview();
+                }
+            });
+            block.addView(wheel);
 
-            SeekBar seek = new SeekBar(this);
-            seek.setMax(SEEK_STEPS);
-            seek.setProgress((int) Math.round(mSettings.saturationMap[i] * 100));
-            seek.setMinimumHeight(dp(34));
-            ColorStateList hue = ColorStateList.valueOf(mHueColors[i]);
-            seek.setProgressTintList(hue);
-            seek.setThumbTintList(hue);
-            LinearLayout.LayoutParams seekLp = new LinearLayout.LayoutParams(0,
+            LinearLayout lightRow = new LinearLayout(this);
+            lightRow.setOrientation(LinearLayout.HORIZONTAL);
+            lightRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+
+            TextView lightLabel = new TextView(this);
+            lightLabel.setText(R.string.wheel_light);
+            lightLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
+            lightLabel.setTextColor(getColor(R.color.text_faint));
+            lightLabel.setTypeface(android.graphics.Typeface.MONOSPACE);
+            lightRow.addView(lightLabel);
+
+            SeekBar light = new SeekBar(this);
+            light.setMax(SEEK_STEPS);
+            light.setProgress(100 + Math.round(mSettings.wheelLum[i] * 100));
+            light.setMinimumHeight(dp(24));
+            LinearLayout.LayoutParams lightLp = new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            row.addView(seek, seekLp);
+            lightRow.addView(light, lightLp);
 
-            TextView value = new TextView(this);
-            value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            value.setTypeface(android.graphics.Typeface.MONOSPACE);
-            value.setTextColor(getColor(R.color.text));
-            value.setGravity(android.view.Gravity.END);
-            LinearLayout.LayoutParams valueLp = new LinearLayout.LayoutParams(dp(40),
+            TextView lightValue = new TextView(this);
+            lightValue.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+            lightValue.setTypeface(android.graphics.Typeface.MONOSPACE);
+            lightValue.setTextColor(getColor(R.color.text));
+            lightValue.setGravity(android.view.Gravity.END);
+            lightValue.setIncludeFontPadding(false);
+            LinearLayout.LayoutParams lightValueLp = new LinearLayout.LayoutParams(dp(38),
                     ViewGroup.LayoutParams.WRAP_CONTENT);
-            row.addView(value, valueLp);
+            lightRow.addView(lightValue, lightValueLp);
 
-            seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            light.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
                 public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                    float v = progress / 100f;
-                    mSettings.saturationMap[index] = v;
-                    mHueValue[index].setText(String.format(Locale.US, "%.2f", v));
+                    float v = (progress - 100) / 100f;
+                    mSettings.wheelLum[index] = v;
+                    mWheelLightValue[index].setText(String.format(Locale.US, "%+.2f", v));
                     if (fromUser && !mSyncing) {
                         schedulePreview();
                     }
@@ -357,9 +368,17 @@ public class MainActivity extends Activity {
                 }
             });
 
-            mHueSeek[i] = seek;
-            mHueValue[i] = value;
-            mHueContainer.addView(row);
+            block.addView(lightRow);
+            mWheels[i] = wheel;
+            mWheelLight[i] = light;
+            mWheelLightValue[i] = lightValue;
+
+            LinearLayout.LayoutParams blockLp = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) {
+                blockLp.setMarginStart(dp(8));
+            }
+            mWheelContainer.addView(block, blockLp);
         }
     }
 
@@ -390,13 +409,14 @@ public class MainActivity extends Activity {
     private void syncControls() {
         mSyncing = true;
         updateLookSelection();
-        for (int i = 0; i < EditSettings.SATURATION_STEPS; i++) {
-            if (mHueSeek[i] == null) {
+        for (int i = 0; i < EditSettings.WHEEL_COUNT; i++) {
+            if (mWheels[i] == null) {
                 continue;
             }
-            float v = mSettings.saturationMap[i];
-            mHueSeek[i].setProgress((int) Math.round(v * 100));
-            mHueValue[i].setText(String.format(Locale.US, "%.2f", v));
+            mWheels[i].setColor(mSettings.wheelHue[i], mSettings.wheelSat[i]);
+            float lum = mSettings.wheelLum[i];
+            mWheelLight[i].setProgress(100 + Math.round(lum * 100));
+            mWheelLightValue[i].setText(String.format(Locale.US, "%+.2f", lum));
         }
         mDenoiseSwitch.setChecked(mSettings.denoiseFactor > 0);
         mLceSwitch.setChecked(mSettings.lce);
@@ -439,8 +459,12 @@ public class MainActivity extends Activity {
     }
 
     private void updateCompareUi() {
-        boolean visible = mCompare.hasImage() && mCompare.isCompareEnabled();
+        boolean comparison = mCompare.hasImage() && mCompare.hasBaseline();
+        boolean visible = comparison && mCompare.isCompareEnabled();
         mPreviewLabels.setVisibility(visible ? View.VISIBLE : View.GONE);
+        mHoldButton.setVisibility(comparison ? View.VISIBLE : View.GONE);
+        mCompareToggle.setEnabled(comparison);
+        mCompareToggle.setAlpha(comparison ? 1f : 0.4f);
         mCompareToggle.setTextColor(getColor(
                 mCompare.isCompareEnabled() ? R.color.accent : R.color.text_dim));
     }
@@ -472,7 +496,6 @@ public class MainActivity extends Activity {
                 mPreviewError.setVisibility(View.GONE);
                 mCompare.setBitmaps(edited, baseline);
                 mCompare.setVisibility(View.VISIBLE);
-                mHoldButton.setVisibility(View.VISIBLE);
                 mPreviewBadge.setVisibility(View.VISIBLE);
                 setControlsEnabled(true);
                 updateCompareUi();
@@ -517,7 +540,7 @@ public class MainActivity extends Activity {
     private void setControlsEnabled(boolean enabled) {
         setEnabledRecursive(mFilmStrip, enabled);
         setEnabledRecursive(mModeStrip, enabled);
-        setEnabledRecursive(mHueContainer, enabled);
+        setEnabledRecursive(mWheelContainer, enabled);
         mDenoiseSwitch.setEnabled(enabled);
         mLceSwitch.setEnabled(enabled);
         mResetLook.setEnabled(enabled);

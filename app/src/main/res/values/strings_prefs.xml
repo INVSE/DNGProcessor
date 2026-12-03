@@ -34,4 +34,14 @@
     <string name="pref_film_suffix" translatable="false">pref_film_suffix</string>
 
     <string name="pref_language" translatable="false">pref_language</string>
+
+    <string name="pref_wheel_shadow_hue" translatable="false">pref_wheel_shadow_hue</string>
+    <string name="pref_wheel_shadow_sat" translatable="false">pref_wheel_shadow_sat</string>
+    <string name="pref_wheel_shadow_lum" translatable="false">pref_wheel_shadow_lum</string>
+    <string name="pref_wheel_mid_hue" translatable="false">pref_wheel_mid_hue</string>
+    <string name="pref_wheel_mid_sat" translatable="false">pref_wheel_mid_sat</string>
+    <string name="pref_wheel_mid_lum" translatable="false">pref_wheel_mid_lum</string>
+    <string name="pref_wheel_high_hue" translatable="false">pref_wheel_high_hue</string>
+    <string name="pref_wheel_high_sat" translatable="false">pref_wheel_high_sat</string>
+    <string name="pref_wheel_high_lum" translatable="false">pref_wheel_high_lum</string>
 </resources>

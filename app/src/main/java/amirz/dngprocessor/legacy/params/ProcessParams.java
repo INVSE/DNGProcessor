@@ -31,6 +31,10 @@ public class ProcessParams {
     public boolean lce;
     /** Film look id shared with the output shader; 0 is off. */
     public int filmProfile;
+    /** Capture One-style color balance wheels: shadows, midtones, highlights. */
+    public float[] wheelHue = new float[3];
+    public float[] wheelSat = new float[3];
+    public float[] wheelLum = new float[3];
 
     private ProcessParams() {
     }

@@ -62,6 +62,10 @@ public class CompareView extends View {
         return mEdited != null;
     }
 
+    public boolean hasBaseline() {
+        return mBaseline != null;
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);

@@ -15,6 +15,10 @@ public final class EditSettings {
     public static final int POST_BOOSTED = 2;
 
     public static final int SATURATION_STEPS = 8;
+    public static final int WHEEL_COUNT = 3;
+    public static final int WHEEL_SHADOWS = 0;
+    public static final int WHEEL_MIDTONES = 1;
+    public static final int WHEEL_HIGHLIGHTS = 2;
 
     public int postProcess = POST_NATURAL;
     public int filmProfile;
@@ -22,6 +26,9 @@ public final class EditSettings {
     public float satLimit = 0.95f;
     public int denoiseFactor = 100;
     public boolean lce = true;
+    public final float[] wheelHue = new float[WHEEL_COUNT];
+    public final float[] wheelSat = new float[WHEEL_COUNT];
+    public final float[] wheelLum = new float[WHEEL_COUNT];
 
     public EditSettings() {
         Arrays.fill(saturationMap, 1f);
@@ -35,6 +42,9 @@ public final class EditSettings {
         copy.satLimit = satLimit;
         copy.denoiseFactor = denoiseFactor;
         copy.lce = lce;
+        System.arraycopy(wheelHue, 0, copy.wheelHue, 0, WHEEL_COUNT);
+        System.arraycopy(wheelSat, 0, copy.wheelSat, 0, WHEEL_COUNT);
+        System.arraycopy(wheelLum, 0, copy.wheelLum, 0, WHEEL_COUNT);
         return copy;
     }
 
@@ -49,6 +59,13 @@ public final class EditSettings {
         }
         for (int i = 0; i < SATURATION_STEPS; i++) {
             if (Float.compare(saturationMap[i], other.saturationMap[i]) != 0) {
+                return false;
+            }
+        }
+        for (int i = 0; i < WHEEL_COUNT; i++) {
+            if (Float.compare(wheelHue[i], other.wheelHue[i]) != 0
+                    || Float.compare(wheelSat[i], other.wheelSat[i]) != 0
+                    || Float.compare(wheelLum[i], other.wheelLum[i]) != 0) {
                 return false;
             }
         }

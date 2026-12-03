@@ -2,13 +2,19 @@ package amirz.dngprocessor.ui;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.util.Log;
 
-import amirz.dngprocessor.Preferences;
 import amirz.dngprocessor.params.EditSettings;
 import amirz.dngprocessor.parser.DngDocument;
 import amirz.dngprocessor.parser.DngParser;
@@ -38,6 +44,9 @@ public final class PreviewSession {
     private amirz.dngprocessor.legacy.RawConverter mConverter;
     private Bitmap mEdited;
     private Bitmap mBaseline;
+    private Bitmap mEditedDisplay;
+    private Bitmap mBaselineDisplay;
+    private int mOrientation = 1;
     private Listener mListener;
 
     private volatile int mGeneration;
@@ -110,7 +119,7 @@ public final class PreviewSession {
                     + " crop " + document.cropWidth + "x" + document.cropHeight);
 
             edited = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-            baseline = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            baseline = decodePreview(document.previewJpeg, width, height);
 
             // Shader sources are static in the legacy renderer; load them now
             // that a document exists, before the first RawConverter is built.
@@ -124,7 +133,6 @@ public final class PreviewSession {
             converter.analyzeIntermediate();
             converter.blurIntermediate();
             converter.renderOutput(document.buildProcess(settings), edited);
-            converter.renderOutput(document.buildProcess(Preferences.v5Baseline()), baseline);
 
             if (generation != mGeneration) {
                 converter.close();
@@ -135,9 +143,13 @@ public final class PreviewSession {
             mConverter = converter;
             mEdited = edited;
             mBaseline = baseline;
+            mOrientation = document.orientation;
+            mEditedDisplay = orientationBitmap(edited, mOrientation, null);
+            mBaselineDisplay = baseline == null
+                    ? null : orientationBitmap(baseline, mOrientation, null);
             Log.d(TAG, "first preview in "
                     + (System.nanoTime() - startedAt) / 1_000_000 + " ms");
-            postPreview(generation, document, edited, baseline);
+            postPreview(generation, document, mEditedDisplay, mBaselineDisplay);
         } catch (Throwable t) {
             Log.e(TAG, "Preview failed", t);
             if (converter != null) {
@@ -154,9 +166,12 @@ public final class PreviewSession {
         try {
             long startedAt = System.nanoTime();
             mConverter.renderOutput(mDocument.buildProcess(settings), mEdited);
+            if (mEditedDisplay != mEdited) {
+                drawOriented(mEdited, mEditedDisplay, mOrientation);
+            }
             Log.d(TAG, "look render in "
                     + (System.nanoTime() - startedAt) / 1_000_000 + " ms");
-            postPreview(generation, mDocument, mEdited, mBaseline);
+            postPreview(generation, mDocument, mEditedDisplay, mBaselineDisplay);
         } catch (Throwable t) {
             Log.e(TAG, "Preview update failed", t);
             postError(generation, t);
@@ -172,7 +187,107 @@ public final class PreviewSession {
         // collect them instead of recycling pixels out from under a draw call.
         mEdited = null;
         mBaseline = null;
+        mEditedDisplay = null;
+        mBaselineDisplay = null;
         mDocument = null;
+    }
+
+    /**
+     * Returns a display-oriented bitmap. For orientation 1 the source is
+     * returned as-is; other orientations use a preallocated target.
+     */
+    private static Bitmap orientationBitmap(Bitmap source, int orientation, Bitmap reuse) {
+        if (orientation == 1 || orientation == 0) {
+            return source;
+        }
+        Matrix matrix = orientationMatrix(orientation, source.getWidth(), source.getHeight());
+        RectF bounds = new RectF(0, 0, source.getWidth(), source.getHeight());
+        matrix.mapRect(bounds);
+        int width = Math.round(bounds.width());
+        int height = Math.round(bounds.height());
+        Bitmap target = reuse != null && reuse.getWidth() == width && reuse.getHeight() == height
+                ? reuse : Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        drawOriented(source, target, orientation);
+        return target;
+    }
+
+    private static void drawOriented(Bitmap source, Bitmap target, int orientation) {
+        Matrix matrix = orientationMatrix(orientation, source.getWidth(), source.getHeight());
+        RectF bounds = new RectF(0, 0, source.getWidth(), source.getHeight());
+        matrix.mapRect(bounds);
+        matrix.postTranslate(-bounds.left, -bounds.top);
+
+        Canvas canvas = new Canvas(target);
+        canvas.drawColor(Color.BLACK);
+        canvas.drawBitmap(source, matrix,
+                new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG));
+    }
+
+    private static Matrix orientationMatrix(int orientation, int width, int height) {
+        Matrix matrix = new Matrix();
+        switch (orientation) {
+            case 2:
+                matrix.setScale(-1f, 1f);
+                break;
+            case 3:
+                matrix.setRotate(180f);
+                break;
+            case 4:
+                matrix.setScale(1f, -1f);
+                break;
+            case 5:
+                matrix.setRotate(90f);
+                matrix.postScale(-1f, 1f);
+                break;
+            case 6:
+                matrix.setRotate(90f);
+                break;
+            case 7:
+                matrix.setRotate(-90f);
+                matrix.postScale(-1f, 1f);
+                break;
+            case 8:
+                matrix.setRotate(-90f);
+                break;
+            default:
+                matrix.setScale(1f, 1f);
+                break;
+        }
+        return matrix;
+    }
+
+    /**
+     * Scales the embedded JPEG preview to the raw crop aspect. This is the
+     * image the phone's gallery shows for a DNG and the comparison reference.
+     */
+    private static Bitmap decodePreview(byte[] jpeg, int width, int height) {
+        if (jpeg == null || jpeg.length == 0) {
+            return null;
+        }
+        Bitmap source = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+        if (source == null) {
+            return null;
+        }
+
+        Bitmap output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(output);
+        Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+
+        float targetAspect = width / (float) height;
+        float sourceAspect = source.getWidth() / (float) source.getHeight();
+        Rect src;
+        if (sourceAspect > targetAspect) {
+            int cropWidth = Math.round(source.getHeight() * targetAspect);
+            int left = (source.getWidth() - cropWidth) / 2;
+            src = new Rect(left, 0, left + cropWidth, source.getHeight());
+        } else {
+            int cropHeight = Math.round(source.getWidth() / targetAspect);
+            int top = (source.getHeight() - cropHeight) / 2;
+            src = new Rect(0, top, source.getWidth(), top + cropHeight);
+        }
+        canvas.drawBitmap(source, src, new Rect(0, 0, width, height), paint);
+        source.recycle();
+        return output;
     }
 
     private void postPreview(int generation, DngDocument document,

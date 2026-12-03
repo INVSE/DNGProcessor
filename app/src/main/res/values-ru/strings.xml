@@ -80,7 +80,7 @@
     <string name="status_error">Ошибка</string>
 
     <string name="empty_title">Нет изображения</string>
-    <string name="empty_subtitle">Откройте DNG, чтобы посмотреть обработку, сравнить её с эталоном v5 и запустить конвертацию.</string>
+    <string name="empty_subtitle">Откройте DNG, чтобы посмотреть обработку, сравнить её с тем, как файл показывает телефон, и запустить конвертацию.</string>
     <string name="empty_permission_title">Нужен доступ к хранилищу</string>
     <string name="empty_permission_body">Приложение пишет JPEG в выбранную папку и следит за новыми DNG. Сеть оно не использует.</string>
     <string name="empty_watcher_on">Фоновая обработка включена. Новые DNG конвертируются автоматически.</string>
@@ -97,8 +97,13 @@
 
     <string name="section_look">Плёнка</string>
     <string name="section_mode">Режим</string>
-    <string name="section_color">Цвет</string>
+    <string name="section_color">Цветовой баланс</string>
     <string name="section_detail">Детали</string>
+    <string name="wheel_shadows">Тени</string>
+    <string name="wheel_midtones">Полутона</string>
+    <string name="wheel_highlights">Света</string>
+    <string name="wheel_light">С</string>
+    <string name="wheel_hint">Применяется и к фоновой обработке</string>
     <string name="mode_neutral">Нейтрально</string>
     <string name="mode_natural">Естественно</string>
     <string name="mode_boosted">Усиленно</string>
@@ -119,9 +124,9 @@
     <string name="detail_denoise">Шумоподавление</string>
     <string name="detail_lce">Локальный контраст</string>
 
-    <string name="preview_v5">Эталон v5</string>
+    <string name="preview_default">Оригинал</string>
     <string name="preview_edited">Обработка</string>
-    <string name="preview_hold">Удерживайте для v5</string>
+    <string name="preview_hold">Удерживайте для оригинала</string>
     <string name="preview_badge">Живой просмотр</string>
     <string name="preview_loading">Чтение DNG…</string>
     <string name="preview_rendering">Рендер…</string>
@@ -149,5 +154,5 @@
     <string name="delete_confirm_enable">Удалять оригиналы</string>
 
     <string name="about_title">О приложении</string>
-    <string name="about_body">DNG Processor 26 обрабатывает CFA DNG встроенным конвейером upstream v5 и пишет JPEG качества 95. Превью использует те же шейдеры; финальный экспорт идёт в полном разрешении.\n\nLinearRaw DNG и SamplesPerPixel больше 1 отклоняются: для них нет рендера v5.</string>
+    <string name="about_body">DNG Processor конвертирует RAW в JPEG прямо на телефоне. Ничего никуда не отправляется: у приложения нет доступа в интернет.\n\nОно может следить за новыми DNG и обрабатывать их в фоне с той обработкой, которую вы здесь настроили, либо можно открыть один файл и обработать его вручную. Оригинал в сравнении — это то, как DNG уже показывает телефон; обработка — это конвертация приложения.\n\nПоддерживаются только стандартные Bayer DNG. Остальные RAW-форматы пропускаются с ошибкой.</string>
 </resources>
