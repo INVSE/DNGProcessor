@@ -61,11 +61,12 @@ Natural preset. The path is:
 3. **ToIntermediate** — red/blue reconstruction, white balance, sensor RGB → XYZ → xyY.
 4. **Analysis** — low-resolution histogram and sigma.
 5. **Blur** — single luminance blur for LCE.
-6. **Output** — v5 tone map, saturation, sRGB gamma.
+6. **Output** — v5 tone map, saturation, sRGB gamma, optional film emulation.
 
-It has no exposure fusion, AHE, film emulation or gain-map texture stage. Its output is pixel-identical
-to the official v5 APK for the same DNG and device. This is the default for the owner's Sony SOG05 and
-other Bayer CFA files.
+It has no exposure fusion, AHE or gain-map texture stage. Its output is pixel-identical to the official
+v5 APK for the same DNG and device when film emulation is off. `legacy/Shaders` expands the shared
+`#include film` from `import_film.glsl`, so the v5 output shader and the 2021 tone map use the same
+profiles and grain code. This is the default for the owner's Sony SOG05 and other Bayer CFA files.
 
 ## LinearRaw image pipeline (2021)
 
@@ -91,7 +92,9 @@ new texture; later stages read earlier textures through `StageMap`.
 10. **ToneMap** — xyY → XYZ → ProPhoto → sRGB, saturation mapping, ACR3 tone curve, sRGB encoding,
     optional film emulation, dithering. Film emulation runs on the display-referred sRGB result:
     `import_film.glsl` defines Portra 400, Velvia 50 and HP5 Plus looks, selected by the
-    `filmProfile` uniform and disabled at `0`.
+    `filmProfile` uniform and disabled at `0`. The same import is used by the legacy CFA output
+    shader, and the optional file-name tag (`_Portra400`, `_Velvia50`, `_HP5Plus`) is derived from
+    the applied profile id in `Preferences.filmFileTag`.
 
 Rendering uses 48-row tiles. Intermediate textures are FP16; the final image is ARGB_8888 and is read
 back with `glReadPixels` block by block, converted from RGBA to ARGB, and written directly into the

@@ -320,6 +320,7 @@ public class RawConverter implements AutoCloseable {
         square.setDenoiseFactor(process.denoiseFactor);
         square.setSharpenFactor(process.sharpenFactor);
         square.setSaturation(process.saturationMap);
+        square.setFilmProfile(process.filmProfile);
         square.setOutOffset(sensor.outputOffsetX, sensor.outputOffsetY);
 
         core.intermediateToOutput();

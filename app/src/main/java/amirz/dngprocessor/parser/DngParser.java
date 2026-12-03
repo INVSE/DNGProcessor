@@ -580,6 +580,7 @@ public class DngParser {
             legacyProcess.satLimit = process.satLimit;
             legacyProcess.denoiseFactor = process.denoiseFactor;
             legacyProcess.lce = process.lce;
+            legacyProcess.filmProfile = process.filmProfile;
 
             steps[0] = 4;
             NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 0);
@@ -618,7 +619,10 @@ public class DngParser {
         }
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_SAVE);
-        String savePath = Path.processedPath(pref.savePath.get(), mFile);
+        String filmTag = pref.filmSuffix.get()
+                ? Preferences.filmFileTag(process.filmProfile)
+                : "";
+        String savePath = Path.processedPath(pref.savePath.get(), mFile, filmTag);
         File finalFile = new File(savePath);
         File tempJpeg = new File(mContext.getCacheDir(),
                 "dngp-" + System.nanoTime() + ".jpg");

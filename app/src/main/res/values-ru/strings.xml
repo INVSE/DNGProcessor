@@ -52,6 +52,8 @@
     <string name="pref_gain_map_desc">Расширяет динамический диапазон</string>
     <string name="pref_film_profile_title">Эмуляция плёнки</string>
     <string name="pref_film_profile_desc">Накладывает вид классической плёнки на JPEG</string>
+    <string name="pref_film_suffix_title">Название плёнки в имени файла</string>
+    <string name="pref_film_suffix_desc">Добавлять плёнку, например _Portra400, если эмуляция включена</string>
     <string name="film_profile_off">Выключено</string>
     <string name="film_profile_portra">Kodak Portra 400</string>
     <string name="film_profile_velvia">Fuji Velvia 50</string>

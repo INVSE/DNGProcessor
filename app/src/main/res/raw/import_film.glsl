@@ -1,6 +1,9 @@
 /*
  * Film emulation profiles applied to display-referred sRGB after gamma encoding.
  * These are original approximations of classic film stocks, not measured LUTs.
+ * This file is included by both the StagePipeline tone map and the legacy v5
+ * output shader, so it must stay self-contained: no uniforms or helper functions
+ * from the including shader may be referenced here.
  * ShaderLoader flattens an imported file onto one line, so this file must not
  * contain line comments: use block comments only.
  *
@@ -9,6 +12,23 @@
  */
 float filmLuma(vec3 c) {
     return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+/* Stable integer hash used for film grain. */
+uint filmHash(uint x) {
+    x += (x << 10u);
+    x ^= (x >> 6u);
+    x += (x << 3u);
+    x ^= (x >> 11u);
+    x += (x << 15u);
+    return x;
+}
+
+/* Per-pixel grain in [0,1]. Coordinates are image pixels, so the pattern is
+ * continuous across tiles and render blocks and identical in both renderers. */
+float filmGrain(ivec2 xy) {
+    uint h = filmHash(uint(xy.x) * 1973u ^ uint(xy.y) * 9277u);
+    return float(h & 0xffffu) / 65535.0;
 }
 
 /* Blend toward a smoothstep S-curve; amount 0 leaves the image untouched. */
@@ -53,9 +73,7 @@ vec3 filmHP5(vec3 c, ivec2 xy) {
     y = y * 0.97 + 0.020;
     y = filmContrast(vec3(y), 0.32).r;
 
-    /* Reuse the dither texture as a cheap, stable grain source. */
-    int noise = int(texelFetch(ditherTex, hash(xy) % ditherSize, 0).x);
-    float grain = (float(noise >> 8) / 255.0 - 0.5) * 0.030;
+    float grain = (filmGrain(xy) - 0.5) * 0.030;
     y += grain * (1.0 - abs(y * 2.0 - 1.0));
     return clamp(vec3(y), 0.0, 1.0);
 }

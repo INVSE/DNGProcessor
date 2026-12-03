@@ -51,6 +51,8 @@
     <string name="pref_gain_map_desc">Improves dynamic range</string>
     <string name="pref_film_profile_title">Film emulation</string>
     <string name="pref_film_profile_desc">Applies a classic film-stock look to the JPEG</string>
+    <string name="pref_film_suffix_title">Film name in file name</string>
+    <string name="pref_film_suffix_desc">Append the film stock, e.g. _Portra400, when film emulation is on</string>
     <string name="film_profile_off">Off</string>
     <string name="film_profile_portra">Kodak Portra 400</string>
     <string name="film_profile_velvia">Fuji Velvia 50</string>

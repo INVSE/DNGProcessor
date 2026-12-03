@@ -35,12 +35,16 @@ public class Path {
     }
 
     public static String processedPath(String dir, String name) {
+        return processedPath(dir, name, "");
+    }
+
+    public static String processedPath(String dir, String name, String filmTag) {
         dir = ROOT + File.separator + dir;
         File folder = new File(dir);
         if (!folder.exists() && !folder.mkdir()) {
             throw new RuntimeException("Cannot create " + dir);
         }
-        name = OutputName.processed(name, Preferences.global().suffix.get());
+        name = OutputName.processed(name, Preferences.global().suffix.get(), filmTag);
         return dir + File.separator + name;
     }
 

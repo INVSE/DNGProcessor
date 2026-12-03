@@ -174,6 +174,12 @@
             android:entryValues="@array/film_profile_values"
             android:defaultValue="@string/pref_film_profile_default" />
 
+        <SwitchPreference
+            android:key="@string/pref_film_suffix"
+            android:title="@string/pref_film_suffix_title"
+            android:summary="@string/pref_film_suffix_desc"
+            android:defaultValue="@bool/pref_film_suffix_default" />
+
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/category_other">

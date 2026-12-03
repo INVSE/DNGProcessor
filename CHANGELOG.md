@@ -6,6 +6,20 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 
 ## [Unreleased]
 
+### Fixed
+
+- Film emulation was only wired into the LinearRaw `StagePipeline`; standard CFA DNGs rendered by
+  the v5 path ignored the setting. The v5 output shader now includes the shared
+  `import_film.glsl` and receives the `filmProfile` uniform, so background and manual conversions
+  apply the selected look. With **Off** the shader returns the pixel unchanged, keeping the v5
+  output identical.
+
+### Added
+
+- **Settings → Pipeline → Film name in file name**: when enabled and a film profile is selected,
+  the output JPEG gets the stock tag before the extension, e.g.
+  `IMG_0001_DNGP_Portra400.jpg`. The tag comes from the applied profile, so **Off** adds nothing.
+
 ## [26 v1203] - 2026-12-03
 
 ### Fixed

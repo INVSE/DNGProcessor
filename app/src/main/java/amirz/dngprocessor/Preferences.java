@@ -124,6 +124,10 @@ public class Preferences extends GlobalPreferences {
             new StringRef(R.string.pref_film_profile,
                     R.string.pref_film_profile_default);
 
+    public final BooleanRef filmSuffix =
+            new BooleanRef(R.string.pref_film_suffix,
+                    R.bool.pref_film_suffix_default);
+
     public enum PostProcessMode {
         Disabled,
         Natural,
@@ -206,5 +210,17 @@ public class Preferences extends GlobalPreferences {
             // A value left over from a different build must not fail a conversion.
             return FilmProfile.Off;
         }
+    }
+
+    /**
+     * File-name tag for an applied film profile id, e.g. {@code Portra400}. Empty when
+     * the profile is off or the id is out of range.
+     */
+    public static String filmFileTag(int profileId) {
+        FilmProfile[] profiles = FilmProfile.values();
+        if (profileId <= 0 || profileId >= profiles.length) {
+            return "";
+        }
+        return profiles[profileId].name();
     }
 }

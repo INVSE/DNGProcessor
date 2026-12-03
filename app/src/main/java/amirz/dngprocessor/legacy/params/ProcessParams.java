@@ -29,6 +29,8 @@ public class ProcessParams {
     public float[] saturationMap;
     public float satLimit;
     public boolean lce;
+    /** Film look id shared with the output shader; 0 is off. */
+    public int filmProfile;
 
     private ProcessParams() {
     }

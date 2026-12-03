@@ -32,6 +32,7 @@ uniform sampler2D saturation;
 uniform float satLimit;
 uniform sampler2D hist;
 uniform float histFactor;
+uniform int filmProfile; // 0 off, 1 Portra 400, 2 Velvia 50, 3 HP5 Plus
 
 // Size
 uniform ivec2 outOffset;
@@ -349,6 +350,8 @@ vec3 gammaCorrectPixel(vec3 rgb) {
     return ret;
 }
 
+#include film
+
 void main() {
     ivec2 xy = ivec2(gl_FragCoord.xy) + outOffset;
     xy.y += yOffset;
@@ -368,6 +371,7 @@ void main() {
     // Add saturation
     sRGB = saturate(sRGB);
 
-    // Apply tonemap after gamma correction
-    color = vec4(tonemap(gammaCorrectPixel(sRGB)), 1.f);
+    // Apply tonemap after gamma correction, then the optional film-stock look.
+    vec3 encoded = tonemap(gammaCorrectPixel(sRGB));
+    color = vec4(filmEmulate(encoded, filmProfile, xy), 1.f);
 }

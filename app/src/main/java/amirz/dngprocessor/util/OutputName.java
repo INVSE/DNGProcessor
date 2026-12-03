@@ -24,18 +24,43 @@ public final class OutputName {
      * @param suffix whether the {@code _DNGP} suffix option is enabled.
      */
     public static String processed(String name, boolean suffix) {
+        return processed(name, suffix, "");
+    }
+
+    /**
+     * Returns the output file name for a provider-supplied input name.
+     *
+     * @param name     display name from the content provider; may be null or empty.
+     * @param suffix   whether the {@code _DNGP} suffix option is enabled.
+     * @param filmTag  film-stock tag such as {@code Portra400}; empty for none.
+     */
+    public static String processed(String name, boolean suffix, String filmTag) {
         if (name == null || name.isEmpty()) {
             name = "image";
         }
         // Never allow a provider-supplied name to escape the output directory.
         name = name.replace('/', '_').replace('\\', '_');
-        String extension = suffix ? EXT_JPG_SUFFIX : EXT_JPG;
         String lower = name.toLowerCase(Locale.ROOT);
         if (lower.endsWith(EXT_RAW)) {
-            return name.substring(0, name.length() - EXT_RAW.length()) + extension;
+            String base = name.substring(0, name.length() - EXT_RAW.length());
+            StringBuilder result = new StringBuilder(base);
+            if (suffix) {
+                result.append("_DNGP");
+            }
+            if (filmTag != null && !filmTag.isEmpty()) {
+                result.append('_').append(filmTag);
+            }
+            return result.append(EXT_JPG).toString();
         }
         if (!lower.endsWith(EXT_JPG)) {
-            return name + extension;
+            StringBuilder result = new StringBuilder(name);
+            if (suffix) {
+                result.append("_DNGP");
+            }
+            if (filmTag != null && !filmTag.isEmpty()) {
+                result.append('_').append(filmTag);
+            }
+            return result.append(EXT_JPG).toString();
         }
         return name;
     }

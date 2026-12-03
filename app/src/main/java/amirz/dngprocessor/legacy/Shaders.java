@@ -36,6 +36,14 @@ public class Shaders {
         FS_ANALYSIS = readRaw(res, R.raw.legacy_stage2_1_fs);
         FS_BLUR = readRaw(res, R.raw.legacy_stage2_2_fs);
         FS_OUTPUT = readRaw(res, R.raw.legacy_stage3_1_fs);
+
+        // The legacy shader loader has no general import map. The output shader
+        // shares the film-emulation code with the StagePipeline, so expand that
+        // one include here.
+        String film = readRaw(res, R.raw.import_film);
+        if (FS_OUTPUT != null && film != null) {
+            FS_OUTPUT = FS_OUTPUT.replace("#include film", film);
+        }
     }
 
     private static String readRaw(Resources res, int resId) {

@@ -50,4 +50,21 @@ public class OutputNameTest {
         assertEquals("фото.jpg", OutputName.processed("фото.DNG", false));
         assertEquals("фото_DNGP.jpg", OutputName.processed("фото.dng", true));
     }
+
+    @Test
+    public void appendsFilmTagBeforeJpegExtension() {
+        assertEquals("IMG_0001_Portra400.jpg",
+                OutputName.processed("IMG_0001.DNG", false, "Portra400"));
+        assertEquals("IMG_0001_DNGP_Velvia50.jpg",
+                OutputName.processed("IMG_0001.DNG", true, "Velvia50"));
+        assertEquals("IMG_0001_HP5Plus.jpg",
+                OutputName.processed("IMG_0001", false, "HP5Plus"));
+    }
+
+    @Test
+    public void emptyFilmTagKeepsTheOldName() {
+        assertEquals("IMG_0001.jpg", OutputName.processed("IMG_0001.DNG", false, ""));
+        assertEquals("IMG_0001_DNGP.jpg", OutputName.processed("IMG_0001.DNG", true, ""));
+        assertEquals("photo.jpg", OutputName.processed("photo.jpg", false, "Portra400"));
+    }
 }

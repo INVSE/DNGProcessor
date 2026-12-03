@@ -68,7 +68,7 @@ Standard Bayer files go through `app/src/main/java/amirz/dngprocessor/legacy/` a
 
 `PreProcess → GreenDemosaic → ToIntermediate → Analysis → Blur → v5 ToneMap`
 
-The v5 path uses the v5 **Natural** preset (sharpen `0.3`, histogram `0.25`) and saturation limit `0.95`. It has no exposure fusion, AHE or film emulation. This is the path used by the Sony SOG05 and most Bayer DNGs.
+The v5 path uses the v5 **Natural** preset (sharpen `0.3`, histogram `0.25`) and saturation limit `0.95`. It has no exposure fusion, AHE or gain-map texture stage. Film emulation is applied in the v5 output shader, so it works on CFA files too and is off by default. This is the path used by the Sony SOG05 and most Bayer DNGs.
 
 ### LinearRaw — 2021 StagePipeline
 
@@ -76,7 +76,7 @@ LinearRaw (`PhotometricInterpretation` 34892, `SamplesPerPixel` 3) uses the newe
 
 `PreProcess → ToIntermediate → EdgeMirror → DoubleExpose/Laplace/Merge → Analysis → BilateralFilter (disabled) → MergeDetail → BlurLCE → ToneMap`
 
-Exposure fusion is on by default here; LCE, AHE and film emulation are available in Settings. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full stage table.
+Exposure fusion is on by default here; LCE and AHE are available in Settings. Film emulation is shared with the CFA path and is applied in the final tone-mapping pass. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full stage table.
 
 ## Install
 
@@ -103,7 +103,7 @@ chmod +x gradlew
 ./gradlew testDebugUnitTest
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/DNGProcessor-debug.apk`. The JVM suite is **125 tests** and needs no device. The release build is unsigned; sign it with your own keystore before publishing.
+The debug APK is written to `app/build/outputs/apk/debug/DNGProcessor-debug.apk`. The JVM suite is **127 tests** and needs no device. The release build is unsigned; sign it with your own keystore before publishing.
 
 CI builds the debug APK and runs the JVM tests on every push to `dev` and on pull requests. A separate `dng-check` job builds and tests the Haskell TIFF/DNG structure checker. Because current `sdkmanager` releases refuse to run on JDK 11, CI installs SDK packages under JDK 17 and then builds with JDK 11.
 
@@ -159,7 +159,7 @@ CI builds the debug APK and runs the JVM tests on every push to `dev` and on pul
 | **Image path** | CFA uses the embedded upstream v5 renderer; LinearRaw keeps the 2021 `StagePipeline` |
 | **Parser** | Lossless JPEG, packed 10/12/14-bit, LinearRaw, opcode lists 1-3, metadata fallbacks |
 | **Output** | Atomic JPEG write, EXIF before the file reaches shared storage, loud write failures |
-| **UI** | English/Russian language picker, durable-writes switch, film emulation for LinearRaw |
+| **UI** | English/Russian language picker, durable-writes switch, film emulation on both image paths, optional film name in the output file name |
 | **Tooling** | `dng-check` Haskell checker, CI, issue/PR templates, architecture and testing docs |
 
 <details>
@@ -178,7 +178,7 @@ CI builds the debug APK and runs the JVM tests on every push to `dev` and on pul
 
 - CFA rendering is a direct port of the official v5 `gl` classes, histogram, shaders and tone map. On the Sony SOG05 test DNG the output is pixel-identical to the official v5 APK (`meanAbs = 0`, `max = 0`).
 - The earlier fork-only Hamilton–Adams demosaic, green-guided bilateral denoise, clipped-highlight reconstruction, linear-sRGB highlight knee and luma unsharp mask were removed from the CFA path; they produced false colour around defocused highlights and over-smoothed fine detail.
-- Film emulation adds three optional looks in the LinearRaw tone-mapping pass: Portra 400 (soft warm colour), Velvia 50 (strong contrast and saturation) and HP5 Plus (panchromatic black and white with fine grain). They are GLSL curves and colour mixes in `import_film.glsl`, not downloaded LUTs.
+- Film emulation adds three optional looks to the display-referred output of both renderers: Portra 400 (soft warm colour), Velvia 50 (strong contrast and saturation) and HP5 Plus (panchromatic black and white with fine grain). The same `import_film.glsl` code is included by the v5 output shader and the 2021 tone map. They are GLSL curves and colour mixes, not downloaded LUTs. An optional **Film name in file name** switch appends the stock tag, e.g. `IMG_0001_DNGP_Portra400.jpg`.
 - Shader programs are linked once, uniform and attribute locations are cached, and the block loop flushes once per stage instead of after every 48-row block.
 - JPEG output is encoded to a private cache file, EXIF is written there, and the file is copied to the output folder through `util/AtomicFile`; the disk flush before the rename is the **Durable writes** setting.
 - Texture framebuffers are cached per texture and deleted with it; `byte[]` uploads use bounded row batches, and the full DNG buffer is released before the pipeline allocates its textures.
@@ -186,7 +186,7 @@ CI builds the debug APK and runs the JVM tests on every push to `dev` and on pul
 ### App and tooling
 
 - English and Russian strings with an in-app language picker, applied through `LocaleHelper` in `attachBaseContext` for `MainActivity` and `DngParseService`.
-- 125 JVM tests covering the parser, packed sample layouts, LinearRaw, lossless JPEG (including a real Pixel 4a tile), `AtomicFile`, output naming, TIFF tags, CFA patterns, block division and histogram logic.
+- 127 JVM tests covering the parser, packed sample layouts, LinearRaw, lossless JPEG (including a real Pixel 4a tile), `AtomicFile`, output naming, TIFF tags, CFA patterns, block division and histogram logic.
 - `tools/dng-check`, a dev-only Haskell TIFF/DNG structure and metadata checker, built and tested in CI and not shipped in the APK.
 - `tools/reference`, a Docker-based reference renderer plus `diff.py`/`metrics.py` for comparing the app's output with an independent raw converter on the same DNG.
 - README, architecture notes, changelog, contributing guide, security policy, third-party notices, GitHub Actions build, and issue/PR templates.

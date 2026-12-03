@@ -309,6 +309,10 @@ public class GLProgram extends GLProgramBase {
         seti("saturation", 6);
     }
 
+    public void setFilmProfile(int filmProfile) {
+        seti("filmProfile", filmProfile);
+    }
+
     public void intermediateToOutput(int outWidth, int y, int height) {
         glViewport(0, 0, outWidth, height);
         seti("yOffset", y);
