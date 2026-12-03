@@ -458,6 +458,7 @@ public class DngParser {
             }
         }
         TIFFTag asShotNeutralTag = tags.get(TIFF.TAG_AsShotNeutral);
+        Rational[] legacyNeutral = null;
         if (asShotNeutralTag != null) {
             Rational[] asShotNeutral = asShotNeutralTag.getRationalArray();
             if (asShotNeutral.length < 3
@@ -472,6 +473,9 @@ public class DngParser {
                 throw new ParseException("AsShotNeutral contains a non-positive value");
             }
             sensor.neutralColorPoint = new float[]{red, green, blue};
+            legacyNeutral = new Rational[] {
+                    asShotNeutral[0], asShotNeutral[1], asShotNeutral[2]
+            };
         } else {
             TIFFTag whiteXYTag = tags.get(TIFF.TAG_AsShotWhiteXY);
             if (whiteXYTag == null) {
@@ -488,6 +492,11 @@ public class DngParser {
                 throw new ParseException("Cannot derive the camera neutral from AsShotWhiteXY "
                         + xy[0] + "," + xy[1]);
             }
+            legacyNeutral = new Rational[] {
+                    toRational(sensor.neutralColorPoint[0]),
+                    toRational(sensor.neutralColorPoint[1]),
+                    toRational(sensor.neutralColorPoint[2])
+            };
         }
 
         TIFFTag noiseProfile = tags.get(TIFF.TAG_NoiseProfile);
@@ -551,30 +560,61 @@ public class DngParser {
             sensor.calibrationTransform2 = DIAGONAL;
         }
 
-        ShaderLoader loader = ShaderLoader.getInstance(mContext);
-
         final int[] steps = { 0 };
         final long[] lastTimestamp = { System.currentTimeMillis() };
         // The TIFF tags and the raw samples are now copied out of the file buffer. Drop the
         // full DNG byte[] before the GL pipeline allocates textures for a large image.
         wrap = null;
         reader.releaseBuffer();
-        try (StagePipeline pipeline = new StagePipeline(
-                sensor, process, rawImageInput, argbOutput, loader)) {
-            // StagePipeline's PreProcess owns the array until it uploads it; the local reference
-            // is not needed and would otherwise keep it alive for the whole conversion.
-            rawImageInput = null;
-            pipeline.execute((completed, total, tag) -> {
-                if (completed > 0) {
-                    long ts = System.currentTimeMillis();
-                    Log.w(TAG, "Took " + (ts - lastTimestamp[0]) + " ms");
-                    lastTimestamp[0] = ts;
-                }
+        if (!sensor.linearRaw) {
+            // The upstream v5 release is the reference image path for this fork. It renders
+            // standard CFA DNGs into the same ARGB bitmap with the original 2019 shaders and
+            // tone map. LinearRaw stays on the newer StagePipeline.
+            amirz.dngprocessor.legacy.Shaders.load(mContext);
+            amirz.dngprocessor.legacy.params.SensorParams legacySensor =
+                    toLegacySensor(sensor, legacyNeutral);
+            amirz.dngprocessor.legacy.params.ProcessParams legacyProcess =
+                    amirz.dngprocessor.legacy.params.ProcessParams.getPreset(
+                            Preferences.postProcess());
+            legacyProcess.saturationMap = process.saturationMap;
+            legacyProcess.satLimit = process.satLimit;
+            legacyProcess.denoiseFactor = process.denoiseFactor;
+            legacyProcess.lce = process.lce;
 
-                steps[0] = total;
-                NotifHandler.progress(mContext, total + ADD_STEPS, completed);
-                Log.w(TAG, "Raw conversion step " + tag + ": " + completed + "/" + total);
-            });
+            steps[0] = 4;
+            NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 0);
+            try (amirz.dngprocessor.legacy.RawConverter converter =
+                         new amirz.dngprocessor.legacy.RawConverter(
+                                 legacySensor, legacyProcess, rawImageInput, argbOutput)) {
+                converter.sensorToIntermediate();
+                NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 1);
+                converter.analyzeIntermediate();
+                NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 2);
+                converter.blurIntermediate();
+                NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 3);
+                converter.intermediateToOutput();
+                NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 4);
+            }
+        } else {
+            ShaderLoader loader = ShaderLoader.getInstance(mContext);
+            try (StagePipeline pipeline = new StagePipeline(
+                    sensor, process, rawImageInput, argbOutput, loader)) {
+                // StagePipeline's PreProcess owns the array until it uploads it; the local
+                // reference is not needed and would otherwise keep it alive for the whole
+                // conversion.
+                rawImageInput = null;
+                pipeline.execute((completed, total, tag) -> {
+                    if (completed > 0) {
+                        long ts = System.currentTimeMillis();
+                        Log.w(TAG, "Took " + (ts - lastTimestamp[0]) + " ms");
+                        lastTimestamp[0] = ts;
+                    }
+
+                    steps[0] = total;
+                    NotifHandler.progress(mContext, total + ADD_STEPS, completed);
+                    Log.w(TAG, "Raw conversion step " + tag + ": " + completed + "/" + total);
+                });
+            }
         }
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_SAVE);
@@ -612,6 +652,36 @@ public class DngParser {
                 Uri.fromFile(new File(savePath))));
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + ADD_STEPS);
+    }
+
+    private static Rational toRational(float value) {
+        return new Rational(Math.round(value * 1000000f), 1000000);
+    }
+
+    private static amirz.dngprocessor.legacy.params.SensorParams toLegacySensor(
+            SensorParams sensor, Rational[] neutral) {
+        amirz.dngprocessor.legacy.params.SensorParams legacy =
+                new amirz.dngprocessor.legacy.params.SensorParams();
+        legacy.inputWidth = sensor.inputWidth;
+        legacy.inputHeight = sensor.inputHeight;
+        legacy.inputStride = sensor.inputStride;
+        legacy.cfa = sensor.cfa;
+        legacy.cfaVal = sensor.cfaVal;
+        legacy.blackLevelPattern = sensor.blackLevelPattern;
+        legacy.whiteLevel = sensor.whiteLevel;
+        legacy.referenceIlluminant1 = sensor.referenceIlluminant1;
+        legacy.referenceIlluminant2 = sensor.referenceIlluminant2;
+        legacy.calibrationTransform1 = sensor.calibrationTransform1;
+        legacy.calibrationTransform2 = sensor.calibrationTransform2;
+        legacy.colorMatrix1 = sensor.colorMatrix1;
+        legacy.colorMatrix2 = sensor.colorMatrix2;
+        legacy.forwardTransform1 = sensor.forwardTransform1;
+        legacy.forwardTransform2 = sensor.forwardTransform2;
+        legacy.neutralColorPoint = neutral;
+        legacy.noiseProfile = sensor.noiseProfile;
+        legacy.outputOffsetX = sensor.outputOffsetX;
+        legacy.outputOffsetY = sensor.outputOffsetY;
+        return legacy;
     }
 
     @SuppressWarnings("deprecation")

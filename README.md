@@ -59,8 +59,9 @@ last tagged release is `v5` (2019), which is also the version F-Droid builds; se
 3. `DngParseService` is a foreground `IntentService`; conversions run one at a time on a worker thread
    and report progress in a notification.
 4. `DngParser` reads the TIFF/DNG structure into `SensorParams`/`ProcessParams`, applies device
-   overrides and opcode lists, and starts the pipeline.
-5. `StagePipeline` renders the image in 48-row blocks through a fixed sequence of fragment shaders.
+   overrides and opcode lists, and chooses a renderer.
+5. Standard CFA DNGs go through the embedded upstream **v5** renderer (`legacy/`), which reproduces
+   the official v5 APK output. LinearRaw uses the newer `StagePipeline`.
 6. The bitmap is encoded as JPEG quality 95 into a private cache file, EXIF metadata is written there,
    and the finished file is copied to the output folder through an atomic rename and published to
    MediaStore.
@@ -69,6 +70,16 @@ The app requires Android 7.0 (API 24) or newer, a camera that can capture DNG, a
 is built against API 28 (`targetSdkVersion 28`) and uses the legacy external-storage model.
 
 ## Processing pipeline
+
+There are two renderers. **Standard CFA DNGs** use the original upstream v5 (26 March 2019) renderer:
+preprocess → green demosaic → intermediate → histogram analysis → blur → v5 tone map. It is a
+straight port of the v5 `gl` classes and shaders (`legacy/`, `legacy_*` raw resources) and its output
+is pixel-identical to the official v5 APK on the same device and file. The v5 renderer has no exposure
+fusion, AHE or film emulation, and uses the v5 Natural preset (sharpen 0.3, histogram 0.25) and
+saturation limit 0.95.
+
+**LinearRaw** (`PhotometricInterpretation` 34892, `SamplesPerPixel` 3) uses the 2021 `StagePipeline`
+below:
 
 | Stage | Shader | Purpose |
 |---|---|---|
@@ -85,9 +96,9 @@ is built against API 28 (`targetSdkVersion 28`) and uses the legacy external-sto
 | `BlurLCE` | `stage3_2_blur_fs` | Multi-scale local contrast enhancement |
 | `ToneMap` | `stage3_3_tonemap_fs` | xyY → XYZ → ProPhoto → sRGB, saturation map, ACR3 tone curve, optional film emulation, dithering |
 
-Exposure fusion is on by default, matching upstream; local contrast, AHE and the other
-post-processing switches are in Settings. `Disabled`, `Natural`, and `Boosted` presets change
-histogram strength and saturation.
+For LinearRaw, exposure fusion is on by default; local contrast, AHE and the other post-processing
+switches are in Settings. `Disabled`, `Natural`, and `Boosted` presets change histogram strength and
+saturation. Film emulation applies to this path.
 A more detailed description is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Requirements

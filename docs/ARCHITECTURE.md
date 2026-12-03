@@ -16,8 +16,8 @@ DngParseService (foreground IntentService, one job at a time)
         ▼
 DngParser ── TIFF/DNG tags ──► SensorParams + ProcessParams
         │
-        ▼
-StagePipeline (OpenGL ES 3.0, 48-row blocks)
+        ├─ CFA ──────────────► legacy v5 renderer (2019 shaders)
+        └─ LinearRaw ────────► StagePipeline (2021 architecture)
         │
         ▼
 Bitmap → JPEG q95 → EXIF copy → MediaScanner
@@ -45,10 +45,29 @@ The original RAW is not modified unless **Delete original** is enabled. The outp
 | `pipeline/StagePipeline` | Owns the ordered list of GPU stages and the stage-to-stage texture map. |
 | `pipeline/GLBlockProcessing` | Renders the final image block by block and reads it into the output bitmap. |
 | `gl/GLCore`, `gl/GLPrograms`, `gl/Texture`, `gl/TexturePool` | EGL context, shader programs, textures, and pooling. |
+| `legacy/RawConverter`, `legacy/GLCore`, `legacy/GLProgram` | Embedded upstream v5 (2019) CFA renderer, used for standard Bayer DNGs. |
+| `legacy/Shaders`, `res/raw/legacy_*` | The six v5 fragment shaders and their loader. |
 | `colorspace/ColorspaceConverter` | Builds sensor → XYZ and output colour matrices from DNG tags. |
 | `device/*` | Per-model sensor/process corrections. |
 
-## Image pipeline
+## CFA image pipeline (upstream v5)
+
+Standard CFA DNGs are rendered by the embedded upstream v5 code under `legacy/`. It is a direct port
+of the v5 `gl` package, `math/Histogram`, and the six `stage1_1` … `stage3_1` shaders, with the v5
+Natural preset. The path is:
+
+1. **PreProcess** — black/white normalisation and hot-pixel handling.
+2. **GreenDemosaic** — directional green interpolation.
+3. **ToIntermediate** — red/blue reconstruction, white balance, sensor RGB → XYZ → xyY.
+4. **Analysis** — low-resolution histogram and sigma.
+5. **Blur** — single luminance blur for LCE.
+6. **Output** — v5 tone map, saturation, sRGB gamma.
+
+It has no exposure fusion, AHE, film emulation or gain-map texture stage. Its output is pixel-identical
+to the official v5 APK for the same DNG and device. This is the default for the owner's Sony SOG05 and
+other Bayer CFA files.
+
+## LinearRaw image pipeline (2021)
 
 The pipeline is a list of `Stage` objects. Each stage has one fragment shader and usually renders into a
 new texture; later stages read earlier textures through `StageMap`.
