@@ -381,6 +381,7 @@ final class LosslessJpeg {
         return v;
     }
 
+
     /**
      * Copies a flat decoded sample stream into a 16-bit little-endian image
      * buffer at the given block position.
@@ -487,6 +488,7 @@ final class LosslessJpeg {
 
     private static final class BitReader {
         private final byte[] data;
+        private final java.nio.ByteBuffer bufferView;
         private final int end;
         private int pos;
         private long buffer;
@@ -494,12 +496,29 @@ final class LosslessJpeg {
 
         BitReader(byte[] data, int pos, int end) {
             this.data = data;
+            this.bufferView = java.nio.ByteBuffer.wrap(data);
             this.pos = pos;
             this.end = end;
         }
 
         private void fill() {
             while (bits <= 56) {
+                // Fast path: eight bytes with no 0xFF can be appended in one step.
+                if (pos + 8 <= end) {
+                    long w = bufferView.getLong(pos);
+                    long x = w ^ -1L;
+                    if (((x - 0x0101010101010101L) & ~x & 0x8080808080808080L) == 0) {
+                        int take = (64 - bits) & ~7;
+                        if (take == 64) {
+                            buffer = w;
+                        } else {
+                            buffer = (buffer << take) | (w >>> (64 - take));
+                        }
+                        bits += take;
+                        pos += take >> 3;
+                        continue;
+                    }
+                }
                 if (pos >= end) {
                     return;
                 }
