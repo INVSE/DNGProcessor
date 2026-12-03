@@ -101,8 +101,9 @@ chmod +x gradlew
 The debug APK is written to `app/build/outputs/apk/debug/DNGProcessor-debug.apk`.
 
 The project uses the original Gradle 6.1.1 / Android Gradle Plugin 4.0.1 toolchain. The GitHub Actions
-workflow builds the debug APK on every push to `dev` and on pull requests. Because current `sdkmanager`
-releases refuse to run on JDK 11, CI installs SDK packages under JDK 17 and then builds with JDK 11.
+workflow builds the debug APK and runs the JVM unit tests on every push to `dev` and on pull requests;
+a separate job builds and tests `tools/dng-check`. Because current `sdkmanager` releases refuse to run
+on JDK 11, CI installs SDK packages under JDK 17 and then builds with JDK 11.
 
 ## Install
 

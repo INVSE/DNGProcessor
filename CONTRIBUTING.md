@@ -19,6 +19,10 @@ chmod +x gradlew
 
 The debug APK is written to `app/build/outputs/apk/debug/`.
 
+Run the JVM tests with `./gradlew testDebugUnitTest`. The dev-only TIFF/DNG checker in
+`tools/dng-check/` builds with GHC 9.4.7 or Docker; usage and limits are in `docs/TESTING.md` and
+`tools/dng-check/README.md`.
+
 ## Pull requests
 
 - Keep changes focused. One fix or feature per pull request.
