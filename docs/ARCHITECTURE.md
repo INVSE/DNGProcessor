@@ -38,6 +38,9 @@ The original RAW is not modified unless **Delete original** is enabled. The outp
 | `parser/DngParser` | Extracts sensor metadata, device overrides, runs the pipeline, writes JPEG/EXIF. |
 | `parser/OpcodeList` | Parses DNG opcode lists 1-3 (big-endian container) and applies gain, vignette, bad-pixel, line and table opcodes to the decoded samples. |
 | `parser/LosslessJpeg` | Decodes SOF3 lossless JPEG blocks for `Compression = 7` DNGs. |
+| `parser/UncompressedReader` | Expands uncompressed CFA strips (8/10/12/14/16-bit, packed as in TIFF 6.0) into the 16-bit pipeline buffer. |
+| `parser/LinearRawReader` | Expands interleaved uncompressed LinearRaw RGB from strips or tiles into the same buffer. |
+| `parser/RawLevels` | Expands `BlackLevel`/`BlackLevelRepeatDim` to the CFA or per-channel block and derives a neutral from `AsShotWhiteXY`. |
 | `util/AtomicFile` | Writes JPEG output through a temporary sibling and renames it into place. |
 | `pipeline/StagePipeline` | Owns the ordered list of GPU stages and the stage-to-stage texture map. |
 | `pipeline/GLBlockProcessing` | Renders the final image block by block and reads it into the output bitmap. |
@@ -55,6 +58,10 @@ new texture; later stages read earlier textures through `StageMap`.
    correction.
 3. **ToIntermediate** — interpolates red/blue against green, applies white balance, reconstructs
    highlights, converts sensor RGB to XYZ and then xyY.
+   For LinearRaw, `PreProcess` writes the three-channel sensor RGB texture itself (per-channel black
+   and white levels, gain map, the same highlight reconstruction); `GreenDemosaic` and
+   `ToIntermediate` are not added to the stage list, and `ChromaFilter` reads the `PreProcess`
+   texture instead.
 4. **EdgeMirror** — mirrors borders so later blurs do not sample invalid data.
 5. **DoubleExpose / Laplace / Merge** — optional exposure fusion: two virtual exposures, a Laplacian
    pyramid, and weighted recombination of detail.
@@ -81,18 +88,22 @@ The parser reads the following tags:
 
 Known limitations:
 
-- Uncompressed 16-bit strips (`Compression` 1) and lossless JPEG (`Compression` 7, SOF3) strips or
-  tiles are supported. A lossless JPEG block may interleave several components per JPEG pixel; the
-  decoded samples are a flat row-major stream wrapped at the block row width. Other compression values
-  and `SamplesPerPixel` > 1 (LinearRaw) are rejected. `ActiveArea` sets the default crop and
-  `BlackLevelRepeatDim` is expanded, but `DefaultScale` is not interpreted. Uncompressed samples may be
-  8, 12 (packed, TIFF 6.0 layout) or 16-bit; 10 and 14-bit packing is rejected. A non-identity
+- Uncompressed (`Compression` 1) and lossless JPEG (`Compression` 7, SOF3) strips or tiles are
+  supported. Uncompressed samples may be 8, 10, 12, 14 or 16-bit; packed samples use the TIFF 6.0
+  most-significant-bits-first layout with a byte-aligned row start. A lossless JPEG block may
+  interleave several components per JPEG pixel; the decoded samples are a flat row-major stream
+  wrapped at the block row width. LinearRaw (`PhotometricInterpretation` 34892,
+  `SamplesPerPixel` 3) is decoded as interleaved RGB and bypasses the demosaic stages; CMYK and packed
+  LinearRaw are rejected. Other compression values, `SamplesPerPixel` > 1 for CFA data, and other
+  photometric interpretations are rejected. `ActiveArea` sets the default crop and
+  `BlackLevelRepeatDim` is expanded, but `DefaultScale` is not interpreted. A non-identity
   `WarpRectilinear`, fisheye, `TrimBounds` and `WarpRectilinear2` are skipped with a log entry rather
   than applied. Opcode values are evaluated against the decoded samples, so for a file with a
-  `LinearizationTable` OpcodeList1 runs after the table expansion instead of before it.
-- A single-value `BlackLevel` is not expanded to a 2×2 pattern.
+  `LinearizationTable` OpcodeList1 runs after the table expansion instead of before it. Opcode lists
+  are skipped entirely for LinearRaw.
+- LinearRaw carries per-channel black/white levels; a `BlackLevelRepeatDim` other than 1×1 is
+  rejected. Opcode lists are not applied, so vignette and gain corrections embedded there are lost.
 - Only little-endian (`II`) TIFF files are accepted.
-- `AsShotWhiteXY` is not supported; `AsShotNeutral` is required.
 
 These are parser limitations, not camera-specific bugs. Improvements should include tests and real sample
 files.

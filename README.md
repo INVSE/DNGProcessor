@@ -146,18 +146,24 @@ handling, plus the precision guard in the first-stage shader.
 These are properties of the current code, not device-specific bugs. They are documented so users and
 contributors can judge whether a fix belongs here.
 
-- **Parser coverage.** The reader accepts little-endian CFA DNGs with uncompressed 8, 12 or 16-bit strips
-  (`Compression` 1) or lossless JPEG (`Compression` 7) strips or tiles. Lossless JPEG may interleave
-  several components per JPEG pixel; samples are reassembled into the block row. Other compression
-  values and `SamplesPerPixel` > 1 (LinearRaw) are rejected with a parse error. Uncompressed samples
-  may be 8, 12 (packed, as in TIFF 6.0) or 16-bit; 10 and 14-bit packing is rejected. `ActiveArea` sets
-  the default crop and `BlackLevelRepeatDim` is expanded; `DefaultScale` is not interpreted. Opcode
-  lists 1-3 are read: gain maps, radial vignette, bad-pixel lists, per-row/column deltas and scales,
-  map tables and polynomials are applied, while a non-identity warp, fisheye and `TrimBounds` are
-  skipped with a log entry.
-- **Metadata assumptions.** A single-value `BlackLevel` is not expanded to a 2×2 pattern, `AsShotWhiteXY`
-  is unsupported, and some calibration illuminants fall outside the whitelist. Such files can fail to
-  load despite being valid DNGs.
+- **Parser coverage.** The reader accepts little-endian CFA and LinearRaw DNGs. Uncompressed data
+  (`Compression` 1) may be 8, 10, 12, 14 or 16-bit and use strips or, for LinearRaw, tiles; packed
+  samples follow the TIFF 6.0 most-significant-bits-first layout, with each row starting on a byte
+  boundary. Lossless JPEG (`Compression` 7, SOF3) strips or tiles are decoded for both layouts, and a
+  block may interleave several components per JPEG pixel. LinearRaw
+  (`PhotometricInterpretation` 34892, `SamplesPerPixel` 3) is read as interleaved camera-native RGB and
+  the pipeline skips green interpolation and demosaic. CMYK LinearRaw and packed LinearRaw are rejected
+  with a parse error, as are other compression values, `SamplesPerPixel` > 1 for CFA data, and other
+  photometric interpretations. `ActiveArea` sets the default crop and `BlackLevelRepeatDim` is
+  expanded; `DefaultScale` is not interpreted. Opcode lists 1-3 are read: gain maps, radial vignette,
+  bad-pixel lists, per-row/column deltas and scales, map tables and polynomials are applied, while a
+  non-identity warp, fisheye and `TrimBounds` are skipped with a log entry. Opcode lists are not applied
+  to LinearRaw, where their CFA-order black levels and scalar white level do not describe interleaved
+  RGB; the skip is logged.
+- **Metadata assumptions.** A missing `WhiteLevel` falls back to `BitsPerSample`, a single `BlackLevel`
+  value or `BlackLevelRepeatDim` block is expanded to the four CFA positions, and `AsShotWhiteXY` is
+  accepted when `AsShotNeutral` is absent. An unknown calibration illuminant uses `ColorMatrix1`
+  without interpolation, so such files may render slightly off. `DefaultScale` is not interpreted.
 - **Output errors are reported, not silent.** JPEG encoding goes to a temporary file next to the target
   and is renamed into place only after a successful encode. A failed write deletes the temporary file and
   surfaces through the existing error toast, so a partial JPEG cannot remain at the output path.

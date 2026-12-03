@@ -53,6 +53,15 @@ All notable changes to this fork are documented here. The format follows
 
 ### Added
 
+- Uncompressed 10- and 14-bit packed samples are decoded with the TIFF 6.0 bit layout (a continuous
+  most-significant-bits-first stream, byte-aligned rows, padding bits discarded), so files from
+  cameras that pack 10- or 14-bit CFA data no longer fail with an unsupported-bit-depth error.
+- LinearRaw DNGs (`PhotometricInterpretation` 34892, three samples per pixel) now convert. The parser
+  reads interleaved camera-native RGB from strips or tiles, uncompressed or lossless JPEG, normalises
+  each channel against its own black and white level, and the pipeline skips green interpolation and
+  demosaic; the colour matrices are unchanged. Opcode lists are not applied to LinearRaw because their
+  black-level geometry is CFA-based, and the skip is logged. CMYK and packed LinearRaw are rejected
+  with an explicit parse error.
 - JVM unit tests for output filename normalisation, TIFF tag access, CFA pattern mapping, byte order,
   48-row block division, convolution edge handling, histogram/gamma behaviour, and post-processing
   presets. Instrumentation tests cover output-directory creation and name normalisation through

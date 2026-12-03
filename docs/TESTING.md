@@ -20,6 +20,16 @@ Covered:
   numeric-list truncation, and missing-tag exceptions.
 - `parser/CFAPatternTest` — all four Bayer layouts plus unknown, wrong-length, and null patterns.
 - `parser/ByteReaderTest` — little- and big-endian buffer wrapping without copying.
+- `parser/UncompressedReaderTest` — 8/16-bit rows, strip coverage, short strips, and the
+  `LinearizationTable` path.
+- `parser/Packed12Test` — packed 12-bit rows: even and odd widths, several strips, a linearisation
+  table, and truncated strips.
+- `parser/PackedWideBitsTest` — packed 10- and 14-bit rows: roundtrip against an independent packer,
+  odd widths, single-sample rows, several strips, boundary values, row padding, and short data.
+- `parser/LinearRawReaderTest` — interleaved RGB strips and tiles, 8/16-bit samples, per-channel black
+  and white levels, tile padding, wrong `SamplesPerPixel`, and short data.
+- `parser/RawLevelsTest` — `BlackLevel` expansion for `BlackLevelRepeatDim`, per-channel levels, and
+  the `AsShotWhiteXY` neutral.
 - `math/BlockDividerTest` — full blocks, exact multiples, short final blocks, empty/negative sizes.
 - `math/ConvolveTest` — identity and moving-sum kernels, edge replication, cut/non-cut lengths, empty
   input.
@@ -31,7 +41,7 @@ Covered:
   multi-component scans, `SSSS = 16`, 12-bit edge values, truncated/invalid streams. Includes a real
   256x256 tile from a Pixel 4a `Compression = 7` DNG (see `THIRD_PARTY.md`).
 
-`./gradlew testDebugUnitTest` currently runs 61 tests.
+`./gradlew testDebugUnitTest` currently runs 124 tests.
 
 ## Device instrumentation tests
 
@@ -58,7 +68,7 @@ app keeps its offline, dependency-free runtime.
 It checks byte order, the IFD graph, entry types and offsets, truncated files, strip/tile layout,
 compression codes, required DNG tags, colour-matrix/white-balance presence, CFA and black-level rules,
 active area and crop ranges, and opcode lists (always big-endian, even in a little-endian TIFF). The
-`APP-*` codes flag valid DNG features the app parser does not handle, such as packed 12-bit samples or
+`APP-*` codes flag valid DNG features the app parser does not handle, such as CMYK LinearRaw or
 non-LJPEG tiles.
 
 Build and test with Docker, so no host GHC is required:
