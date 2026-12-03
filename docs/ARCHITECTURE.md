@@ -64,8 +64,9 @@ new texture; later stages read earlier textures through `StageMap`.
 9. **BlurLCE** — multi-scale local contrast enhancement on the luminance channel.
 10. **ToneMap** — xyY → XYZ → ProPhoto → sRGB, saturation mapping, ACR3 tone curve, sRGB encoding, dithering.
 
-Rendering uses 48-row tiles. Intermediate textures are FP16; the final image is ARGB_8888 and is read back
-with `glReadPixels` block by block.
+Rendering uses 48-row tiles. Intermediate textures are FP16; the final image is ARGB_8888 and is read
+back with `glReadPixels` block by block, converted from RGBA to ARGB, and written directly into the
+bitmap with `Bitmap.setPixels`. This avoids a second full-size `int[]` for the output image.
 
 ## DNG coverage
 
@@ -115,7 +116,13 @@ temporary file in the output directory and renamed over the final path only afte
 true. A failed encode or write deletes the temporary file and throws, so the final path never contains a
 partial JPEG. After the rename, `DngParser` copies a small set of EXIF fields (orientation, date/time,
 make/model, software, resolution), optionally writes focal length/aperture/exposure/ISO, and asks
-MediaStore to index the final file. Output naming is handled by `util/Path`.
+MediaStore to index the final file. Output naming is handled by `util/Path`, whose pure naming rules
+live in `util/OutputName`.
+
+Memory: the full DNG file buffer is released after the TIFF tags and raw samples are copied out, and
+the raw array is dropped after its one-time texture upload. The original file bytes are not needed by
+the pipeline, and `ExifInterface` keeps its parsed metadata independently, which keeps the peak below
+the sum of the file, raw array, bitmap, and GL textures.
 
 ## Resources and localization
 

@@ -127,8 +127,10 @@ upstream (`amirz.dngprocessor`), so a properly signed release can replace the up
   `byte[]` texture upload path writes rows in bounded batches.
 - The sensor-linearisation shader clamps its output and uses `highp` only when the driver exposes
   `GL_FRAGMENT_PRECISION_HIGH`.
-- JVM unit tests cover the lossless-JPEG decoder (synthetic streams plus a real Pixel 4a tile) and the
-  atomic output helper.
+- JVM unit tests cover the lossless-JPEG decoder (synthetic streams plus a real Pixel 4a tile), the
+  atomic output helper, filename normalisation, TIFF tags, CFA patterns, block division, convolution,
+  and histogram/gamma behaviour. Device instrumentation tests cover output-path naming and language
+  persistence.
 - A standalone dev-only checker, [`tools/dng-check`](tools/dng-check/README.md), validates TIFF/DNG
   structure and metadata with an independent Haskell reader and flags valid features the app parser does
   not handle. It is built and tested in CI and is not shipped in the APK.
@@ -169,9 +171,11 @@ contributors can judge whether a fix belongs here.
 - **Exposure.** Output is often darker than the OEM JPEG; upstream reports range from about 0.5 to
   2 EV depending on device (issues #5, #7, #16). This is a characteristic of the tone curve, not a
   per-device defect.
-- **Tests.** JVM tests cover the lossless-JPEG decoder and `AtomicFile`, and `tools/dng-check` validates
-  the container structure of sample files; there are no automated image-quality tests. Shader,
-  GL-resource, and colour changes still need testing on real devices with real DNGs.
+- **Tests.** JVM tests cover the lossless-JPEG decoder, `AtomicFile`, filename normalisation, TIFF tag
+  access, CFA patterns, block division, convolution, and histogram/gamma logic; device tests cover
+  output naming and locale handling, and `tools/dng-check` validates the container structure of sample
+  files. There are still no automated image-quality tests. Shader, GL-resource, and colour changes
+  still need testing on real devices with real DNGs.
 
 ## Upstream and F-Droid
 

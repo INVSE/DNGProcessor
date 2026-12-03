@@ -19,9 +19,9 @@ import amirz.dngprocessor.Preferences;
 public class Path {
     private static final String TAG = "Path";
 
-    public static final String EXT_RAW = ".dng";
-    public static final String EXT_JPG = ".jpg";
-    public static final String EXT_JPG_SUFFIX = "_DNGP" + EXT_JPG;
+    public static final String EXT_RAW = OutputName.EXT_RAW;
+    public static final String EXT_JPG = OutputName.EXT_JPG;
+    public static final String EXT_JPG_SUFFIX = OutputName.EXT_JPG_SUFFIX;
 
     public static final String MIME_RAW = "image/x-adobe-dng";
     public static final String MIME_JPG = "image/jpeg";
@@ -40,17 +40,7 @@ public class Path {
         if (!folder.exists() && !folder.mkdir()) {
             throw new RuntimeException("Cannot create " + dir);
         }
-        if (name == null || name.isEmpty()) {
-            name = "image";
-        }
-        // Never allow a provider-supplied name to escape the output directory.
-        name = name.replace('/', '_').replace('\\', '_');
-        String suffix = Preferences.global().suffix.get() ? EXT_JPG_SUFFIX : EXT_JPG;
-        if (name.toLowerCase(Locale.ROOT).endsWith(EXT_RAW)) {
-            name = name.substring(0, name.length() - EXT_RAW.length()) + suffix;
-        } else if (!name.toLowerCase(Locale.ROOT).endsWith(EXT_JPG)) {
-            name = name + suffix;
-        }
+        name = OutputName.processed(name, Preferences.global().suffix.get());
         return dir + File.separator + name;
     }
 

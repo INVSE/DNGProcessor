@@ -8,6 +8,8 @@ All notable changes to this fork are documented here. The format follows
 
 ### Fixed
 
+- A flat or fully black image no longer produces a `NaN` auto-gamma value and an all-`NaN` histogram;
+  the gamma fit falls back to `1` when it has no usable samples, so the tone curve stays finite.
 - JPEG output is written atomically through a temporary file in the output directory and renamed into
   place only after the encoder succeeds. A failed or aborted write deletes the temporary file, throws
   instead of being swallowed, and never leaves a partial JPEG at the final path. The decoded bitmap is
@@ -20,6 +22,11 @@ All notable changes to this fork are documented here. The format follows
 
 ### Added
 
+- JVM unit tests for output filename normalisation, TIFF tag access, CFA pattern mapping, byte order,
+  48-row block division, convolution edge handling, histogram/gamma behaviour, and post-processing
+  presets. Instrumentation tests cover output-directory creation and name normalisation through
+  `Path.processedPath` plus language persistence and context wrapping. The suite is now 61 JVM tests and
+  6 device tests.
 - Lossless JPEG decoding for CFA DNG `Compression = 7` data, for both strip- and tile-based images.
   Supports 8/12/16-bit samples, all seven T.81 predictors, byte stuffing, point transforms, restart
   intervals (including markers inside a row), and multi-component JPEG interleave (for example the
@@ -41,6 +48,11 @@ All notable changes to this fork are documented here. The format follows
 
 ### Changed
 
+- Reduced conversion peak memory without changing output pixels: the full DNG byte buffer is released
+  after the TIFF tags and raw samples have been copied out, the raw array is dropped after its texture
+  upload, and the final bitmap is filled one 48-row block at a time instead of through a second
+  full-image `int[]`. On a synthetic 12 MP uncompressed DNG in the Pixel 7 emulator, peak PSS fell from
+  about 171 MB to about 103 MB (Java heap 108 MB → 38 MB) and the output JPEG was byte-identical.
 - Refreshed `README.md` after a review of upstream issues, forks, and F-Droid: corrected the API level
   wording (requires API 24, targets API 28), documented the maintenance-fork status, listed the settings
   that exist, and expanded known limitations (parser coverage, silent write errors, retry behaviour,

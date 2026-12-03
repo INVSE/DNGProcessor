@@ -347,8 +347,15 @@ public class DngParser {
 
         final int[] steps = { 0 };
         final long[] lastTimestamp = { System.currentTimeMillis() };
+        // The TIFF tags and the raw samples are now copied out of the file buffer. Drop the
+        // full DNG byte[] before the GL pipeline allocates textures for a large image.
+        wrap = null;
+        reader.releaseBuffer();
         try (StagePipeline pipeline = new StagePipeline(
                 sensor, process, rawImageInput, argbOutput, loader)) {
+            // StagePipeline's PreProcess owns the array until it uploads it; the local reference
+            // is not needed and would otherwise keep it alive for the whole conversion.
+            rawImageInput = null;
             pipeline.execute((completed, total, tag) -> {
                 if (completed > 0) {
                     long ts = System.currentTimeMillis();

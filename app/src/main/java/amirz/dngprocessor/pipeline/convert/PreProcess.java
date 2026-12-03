@@ -14,7 +14,7 @@ import amirz.dngprocessor.pipeline.StagePipeline;
 import static android.opengl.GLES20.*;
 
 public class PreProcess extends Stage {
-    private final byte[] mRaw;
+    private byte[] mRaw;
 
     private Texture mSensorTex, mGainMapTex;
 
@@ -54,6 +54,9 @@ public class PreProcess extends Stage {
         try (Texture sensorUITex = TexturePool.get(getInWidth(), getInHeight(), 1,
                 Texture.Format.UInt16)) {
             sensorUITex.setPixels(mRaw);
+            // The raw bytes have been copied into the GL texture; keeping them alive until
+            // close() would pin a full image-sized array for the rest of the pipeline.
+            mRaw = null;
 
             converter.setTexture("rawBuffer", sensorUITex);
             converter.seti("rawWidth", getInWidth());

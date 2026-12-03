@@ -91,6 +91,11 @@ public class Histogram {
                 }
             }
         }
+        // An all-black image has no usable exponent samples; without this guard the division below
+        // produces NaN and poisons the whole transfer curve.
+        if (exponentCounted == 0) {
+            return 1f;
+        }
         return LINEARIZE_PERCEPTION * sumExponent / exponentCounted;
     }
 
