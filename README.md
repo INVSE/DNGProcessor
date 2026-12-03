@@ -26,19 +26,19 @@
 
 DNG Processor 26 is a maintenance fork of [amirzaidi/DNGProcessor](https://github.com/amirzaidi/DNGProcessor), an Android app that turns camera DNG/RAW files into quality-95 JPEGs entirely on the GPU. The app watches for new DNGs, renders them through OpenGL ES 3.0, copies the EXIF metadata, and writes the result to a folder you choose. It keeps the original RAW by default, has **no `INTERNET` permission**, and contains no analytics.
 
-The upstream project was last updated in 2021. This fork keeps it buildable, documents what it actually does, and fixes parser and output defects. The image path is deliberately split:
+The upstream project was last updated in 2021. This fork keeps it buildable, documents what it actually does, and fixes parser and output defects. There is one image path:
 
-> **Quality contract.** Standard CFA DNGs render through the embedded upstream **v5 release** (2019-03-26), not the 2021 development tip. On the Sony SOG05 test DNG the result is pixel-identical to the official v5 APK: mean RGB `70.9 / 63.0 / 47.5`, `meanAbs = 0`, `max = 0`. LinearRaw keeps the newer 2021 `StagePipeline`.
+> **Quality contract.** Every image renders through the embedded upstream **v5 release** (2019-03-26), not the 2021 development tip. On the Sony SOG05 test DNG the result is pixel-identical to the official v5 APK: mean RGB `70.9 / 63.0 / 47.5`, `meanAbs = 0`, `max = 0`.
 
-That distinction matters: upstream `29a188b` changed the tone map and made CFA output noticeably brighter and flatter. If you compare screenshots, make sure both apps produced them with the same renderer.
+Upstream `29a188b` changed the tone map and made output noticeably brighter and flatter. That rewrite has been removed from this fork: its `pipeline/`, `gl/`, `colorspace/`, `math/` packages and shaders are gone, and LinearRaw files are rejected instead of being rendered by a second, lower-quality path.
 
 ## At a glance
 
 | | |
 |---|---|
-| **Input** | DNG/RAW: Bayer CFA or LinearRaw; uncompressed or lossless JPEG |
+| **Input** | DNG/RAW: Bayer CFA; uncompressed or lossless JPEG |
 | **Output** | JPEG q95 in `DCIM/Processed` (configurable), EXIF copied, original kept |
-| **Colour** | Exact upstream v5 for CFA; 2021 `StagePipeline` for LinearRaw |
+| **Colour** | Exact upstream v5 |
 | **Privacy** | No network permission, no analytics, no hidden downloads |
 | **Platform** | Android 7.0+ (API 24), OpenGL ES 3.0 |
 
@@ -50,33 +50,24 @@ That distinction matters: upstream `29a188b` changed the tone map and made CFA o
 
 <p align="center"><sub>Main screen: background processing, output folder, durable writes, pipeline settings.</sub></p>
 
-## Two renderers, one app
+## Image pipeline
 
 ```mermaid
 flowchart LR
     A([DNG / RAW]) --> B[TIFF / DNG parser]
     B -->|CFA| C[Upstream v5 renderer]
-    B -->|LinearRaw| D[2021 StagePipeline]
+    B -->|LinearRaw| X([Rejected])
     C --> E([JPEG q95])
-    D --> E
     E --> F[EXIF + MediaStore]
 ```
 
-### CFA — upstream v5
-
-Standard Bayer files go through `app/src/main/java/amirz/dngprocessor/legacy/` and the `legacy_*` shaders, a direct port of the official v5 `gl` classes, histogram and tone map:
+Bayer CFA files go through `app/src/main/java/amirz/dngprocessor/legacy/` and the `legacy_*` shaders, a direct port of the official v5 `gl` classes, histogram and tone map:
 
 `PreProcess → GreenDemosaic → ToIntermediate → Analysis → Blur → v5 ToneMap`
 
-The v5 path uses the v5 **Natural** preset (sharpen `0.3`, histogram `0.25`) and saturation limit `0.95`. It has no exposure fusion, AHE or gain-map texture stage. Film emulation is applied in the v5 output shader, so it works on CFA files too and is off by default. This is the path used by the Sony SOG05 and most Bayer DNGs.
+The v5 path uses the v5 **Natural** preset (sharpen `0.3`, histogram `0.25`) and saturation limit `0.95`. Film emulation is applied in the v5 output shader and is off by default. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the stage list.
 
-### LinearRaw — 2021 StagePipeline
-
-LinearRaw (`PhotometricInterpretation` 34892, `SamplesPerPixel` 3) uses the newer pipeline:
-
-`PreProcess → ToIntermediate → EdgeMirror → DoubleExpose/Laplace/Merge → Analysis → BilateralFilter (disabled) → MergeDetail → BlurLCE → ToneMap`
-
-Exposure fusion is on by default here; LCE and AHE are available in Settings. Film emulation is shared with the CFA path and is applied in the final tone-mapping pass. See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full stage table.
+LinearRaw (`PhotometricInterpretation` 34892) has no v5 equivalent and is rejected with a clear parser error. The 2021 `StagePipeline` that used to render it was removed rather than kept as a second-quality path.
 
 ## Install
 
@@ -103,7 +94,7 @@ chmod +x gradlew
 ./gradlew testDebugUnitTest
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/DNGProcessor-debug.apk`. The JVM suite is **127 tests** and needs no device. The release build is unsigned; sign it with your own keystore before publishing.
+The debug APK is written to `app/build/outputs/apk/debug/DNGProcessor-debug.apk`. The JVM suite is **95 tests** and needs no device. The release build is unsigned; sign it with your own keystore before publishing.
 
 CI builds the debug APK and runs the JVM tests on every push to `dev` and on pull requests. A separate `dng-check` job builds and tests the Haskell TIFF/DNG structure checker. Because current `sdkmanager` releases refuse to run on JDK 11, CI installs SDK packages under JDK 17 and then builds with JDK 11.
 
@@ -113,12 +104,11 @@ CI builds the debug APK and runs the JVM tests on every push to `dev` and on pul
 |---|---|
 | CFA uncompressed | 8/10/12/14/16-bit, strips |
 | Lossless JPEG (`Compression = 7`) | SOF3 strips and tiles, multi-component interleave |
-| LinearRaw | uncompressed or lossless JPEG, strips or tiles |
 | Packed samples | TIFF 6.0 MSB-first, byte-aligned row starts |
 | Opcode lists 1-3 | gain, vignette, bad pixels, row/column deltas and scales, map table, map polynomial |
 | Byte order | little-endian (`II`) only |
 | Non-identity warp / fisheye / `TrimBounds` | parsed and skipped with a log entry |
-| LinearRaw opcode lists | skipped (CFA-order levels do not describe RGB) |
+| LinearRaw (`PhotometricInterpretation` 34892) | rejected: no v5 renderer |
 | BigTIFF | not supported |
 
 ## How it works
@@ -126,8 +116,8 @@ CI builds the debug APK and runs the JVM tests on every push to `dev` and on pul
 1. `BootReceiver` and `MainActivity` schedule a content-trigger job on `MediaStore.Images`.
 2. `DngScanJob` receives changed image URIs and filters DNG candidates.
 3. `DngParseService` is a foreground `IntentService`; conversions run one at a time on a worker thread and report progress in a notification.
-4. `DngParser` reads the TIFF/DNG structure into `SensorParams`/`ProcessParams`, applies device overrides and opcode lists, and chooses a renderer.
-5. CFA goes through the embedded v5 renderer; LinearRaw goes through `StagePipeline`.
+4. `DngParser` reads the TIFF/DNG structure into `SensorParams`/`ProcessParams`, applies device overrides and opcode lists, and rejects anything that is not CFA.
+5. The image goes through the embedded v5 renderer.
 6. The bitmap is encoded as JPEG q95 into a private cache file, EXIF is written there, and the finished file is copied to the output folder through `AtomicFile` and published to MediaStore.
 
 ## Settings
@@ -137,27 +127,28 @@ CI builds the debug APK and runs the JVM tests on every push to `dev` and on pul
 - **Add suffix** — writes `_DNGP.jpg` instead of overwriting a same-named JPEG.
 - **Save directory** — defaults to `DCIM/Processed`.
 - **Durable writes** — flush the JPEG before the atomic rename.
-- **Post-processing** — `Disabled`, `Natural`, `Boosted` for the LinearRaw pipeline.
-- **Saturation map**, **saturation limit**, **noise reduction**, **exposure fusion**, **LCE**, **AHE**, **forward matrix**, **gain map** — see the in-app descriptions.
-- **Film emulation** — Off, Kodak Portra 400, Fuji Velvia 50, Ilford HP5 Plus; LinearRaw only.
+- **Post-processing** — `Disabled`, `Natural`, `Boosted` for the v5 renderer.
+- **Saturation map**, **saturation limit**, **noise reduction**, **LCE**, **forward matrix**, **gain map** — see the in-app descriptions.
+- **Film emulation** — Off, Kodak Portra 400, Fuji Velvia 50, Ilford HP5 Plus.
+- **Film name in file name** — append the stock tag, e.g. `_Portra400`, when emulation is on.
 - **Language** — English, Russian, or system default.
 
 ## Known limitations
 
-- **Parser boundaries.** Only little-endian TIFF/DNG. Uncompressed CFA is strip-based; LinearRaw may use strips or tiles. CMYK LinearRaw, packed LinearRaw, `SamplesPerPixel > 1` for CFA, and other photometric interpretations are rejected. `DefaultScale` is not interpreted.
-- **Opcode lists.** Sample-space opcodes are applied. A non-identity warp, fisheye and `TrimBounds` are skipped. LinearRaw opcode lists are skipped entirely.
+- **Parser boundaries.** Only little-endian TIFF/DNG with Bayer CFA. Uncompressed CFA is strip-based. LinearRaw, `SamplesPerPixel > 1` and other photometric interpretations are rejected. `DefaultScale` is not interpreted.
+- **Opcode lists.** Sample-space opcodes are applied. A non-identity warp, fisheye and `TrimBounds` are skipped.
 - **Retry behaviour.** The scanner marks a file as seen before conversion. A failed conversion is not retried automatically; use **Select manually**.
 - **Memory.** The pipeline holds several full-resolution FP16 textures and uses `largeHeap`. Very large images (for example 50 MP) can still hit `OutOfMemoryError` on devices with a 512 MB heap limit.
 - **Storage model.** The app uses legacy shared storage and `WRITE_EXTERNAL_STORAGE`; scoped-storage behaviour is not adapted to API 29+.
-- **Tone curve.** CFA output follows v5, which is often darker than the OEM JPEG. LinearRaw follows the 2021 tone map. This is a characteristic of the chosen pipeline, not a per-device defect.
+- **Tone curve.** Output follows v5, which is often darker than the OEM JPEG. This is a characteristic of the chosen renderer, not a per-device defect.
 - **Tests.** JVM tests cover the parser, sample layouts, LJPEG, `AtomicFile`, output naming and helpers. Device tests cover output paths and locale. There is no automated image-quality gate; shader and colour changes still need a real device and a real DNG.
 
 ## Changes in this fork
 
 | Area | What changed |
 |---|---|
-| **Image path** | CFA uses the embedded upstream v5 renderer; LinearRaw keeps the 2021 `StagePipeline` |
-| **Parser** | Lossless JPEG, packed 10/12/14-bit, LinearRaw, opcode lists 1-3, metadata fallbacks |
+| **Image path** | Only the embedded upstream v5 renderer; the 2021 `StagePipeline` and LinearRaw were removed |
+| **Parser** | Lossless JPEG, packed 10/12/14-bit, opcode lists 1-3, metadata fallbacks |
 | **Output** | Atomic JPEG write, EXIF before the file reaches shared storage, loud write failures |
 | **UI** | English/Russian language picker, durable-writes switch, film emulation on both image paths, optional film name in the output file name |
 | **Tooling** | `dng-check` Haskell checker, CI, issue/PR templates, architecture and testing docs |
@@ -170,7 +161,6 @@ CI builds the debug APK and runs the JVM tests on every push to `dev` and on pul
 - Output files always get a JPEG extension; uppercase or mixed-case `.DNG` no longer produces a JPEG named `.DNG`. Provider-supplied names are sanitised so they cannot escape the output directory, and raw detection is case-insensitive.
 - Lossless JPEG (`Compression` 7) strips and tiles are decoded: 8/12/16-bit samples, all seven T.81 predictors, byte stuffing, point transforms, restart markers inside a row, and multi-component interleave (the Pixel 4a encodes a 256×256 tile as 128×256 with two components).
 - Uncompressed CFA data is decoded at 8, 10, 12, 14 and 16 bits, including the TIFF 6.0 packed layouts, with `LinearizationTable` applied on top.
-- LinearRaw (`PhotometricInterpretation` 34892) is read as interleaved RGB, uncompressed or lossless JPEG, with per-channel black and white levels; the pipeline skips the demosaic stages.
 - DNG opcode lists 1-3 are parsed with their big-endian container layout and applied to the decoded samples: gain maps, radial vignette, bad-pixel constants and lists, per-row/column deltas and scales, `MapTable` and `MapPolynomial`. A non-identity `WarpRectilinear`, fisheye and `TrimBounds` are skipped with a log entry.
 - Incomplete but valid metadata no longer aborts a conversion: a single `BlackLevel` or a `BlackLevelRepeatDim` block is expanded, a missing `WhiteLevel` falls back to `BitsPerSample`, `AsShotWhiteXY` is accepted when `AsShotNeutral` is absent, and a missing second colour matrix uses the first illuminant.
 
@@ -178,7 +168,7 @@ CI builds the debug APK and runs the JVM tests on every push to `dev` and on pul
 
 - CFA rendering is a direct port of the official v5 `gl` classes, histogram, shaders and tone map. On the Sony SOG05 test DNG the output is pixel-identical to the official v5 APK (`meanAbs = 0`, `max = 0`).
 - The earlier fork-only Hamilton–Adams demosaic, green-guided bilateral denoise, clipped-highlight reconstruction, linear-sRGB highlight knee and luma unsharp mask were removed from the CFA path; they produced false colour around defocused highlights and over-smoothed fine detail.
-- Film emulation adds three optional looks to the display-referred output of both renderers: Portra 400 (soft warm colour), Velvia 50 (strong contrast and saturation) and HP5 Plus (panchromatic black and white with fine grain). The same `import_film.glsl` code is included by the v5 output shader and the 2021 tone map. They are GLSL curves and colour mixes, not downloaded LUTs. An optional **Film name in file name** switch appends the stock tag, e.g. `IMG_0001_DNGP_Portra400.jpg`.
+- Film emulation adds three optional looks to the display-referred v5 output: Portra 400 (soft warm colour), Velvia 50 (strong contrast and saturation) and HP5 Plus (panchromatic black and white with fine grain). They are GLSL curves and colour mixes in `import_film.glsl`, not downloaded LUTs. An optional **Film name in file name** switch appends the stock tag, e.g. `IMG_0001_DNGP_Portra400.jpg`.
 - Shader programs are linked once, uniform and attribute locations are cached, and the block loop flushes once per stage instead of after every 48-row block.
 - JPEG output is encoded to a private cache file, EXIF is written there, and the file is copied to the output folder through `util/AtomicFile`; the disk flush before the rename is the **Durable writes** setting.
 - Texture framebuffers are cached per texture and deleted with it; `byte[]` uploads use bounded row batches, and the full DNG buffer is released before the pipeline allocates its textures.
@@ -186,7 +176,7 @@ CI builds the debug APK and runs the JVM tests on every push to `dev` and on pul
 ### App and tooling
 
 - English and Russian strings with an in-app language picker, applied through `LocaleHelper` in `attachBaseContext` for `MainActivity` and `DngParseService`.
-- 127 JVM tests covering the parser, packed sample layouts, LinearRaw, lossless JPEG (including a real Pixel 4a tile), `AtomicFile`, output naming, TIFF tags, CFA patterns, block division and histogram logic.
+- 95 JVM tests covering the parser, packed sample layouts, lossless JPEG (including a real Pixel 4a tile), `AtomicFile`, output naming, TIFF tags, CFA patterns, crop and black-level logic.
 - `tools/dng-check`, a dev-only Haskell TIFF/DNG structure and metadata checker, built and tested in CI and not shipped in the APK.
 - `tools/reference`, a Docker-based reference renderer plus `diff.py`/`metrics.py` for comparing the app's output with an independent raw converter on the same DNG.
 - README, architecture notes, changelog, contributing guide, security policy, third-party notices, GitHub Actions build, and issue/PR templates.
@@ -197,7 +187,7 @@ CI builds the debug APK and runs the JVM tests on every push to `dev` and on pul
 
 ```
 app/                         Android application module
-  src/main/java/             Java sources (parser, pipeline, legacy v5 renderer)
+  src/main/java/             Java sources (parser, v5 renderer, app)
   src/main/res/raw/          GLSL shaders and shared includes
   src/main/res/xml/          Preference screen
   src/test/                  JVM unit tests

@@ -26,22 +26,15 @@ Covered:
   table, and truncated strips.
 - `parser/PackedWideBitsTest` — packed 10- and 14-bit rows: roundtrip against an independent packer,
   odd widths, single-sample rows, several strips, boundary values, row padding, and short data.
-- `parser/LinearRawReaderTest` — interleaved RGB strips and tiles, 8/16-bit samples, per-channel black
-  and white levels, tile padding, wrong `SamplesPerPixel`, and short data.
-- `parser/RawLevelsTest` — `BlackLevel` expansion for `BlackLevelRepeatDim`, per-channel levels, and
-  the `AsShotWhiteXY` neutral.
-- `math/BlockDividerTest` — full blocks, exact multiples, short final blocks, empty/negative sizes.
-- `math/ConvolveTest` — identity and moving-sum kernels, edge replication, cut/non-cut lengths, empty
-  input.
-- `math/HistogramTest` — channel means, geometric-mean luminance, flat/black-image gamma fallback,
-  out-of-range luminance clamping, and the `whPixels` normalisation contract.
-- `params/ProcessParamsTest` — the Disabled/Natural/Boosted presets and default pipeline flags.
+- `parser/RawLevelsTest` — `BlackLevel` expansion for `BlackLevelRepeatDim`, crop resolution, and the
+  `AsShotWhiteXY` neutral.
+- `params/ProcessParamsTest` — neutral defaults and the film-profile ids shared with the shader.
 - `parser/LosslessJpegTest` — SOF3 lossless JPEG decoding: 8/12/16-bit samples, predictors 1–7, byte
   stuffing, point transforms, restart markers inside rows and on row boundaries, interleaved
   multi-component scans, `SSSS = 16`, 12-bit edge values, truncated/invalid streams. Includes a real
   256x256 tile from a Pixel 4a `Compression = 7` DNG (see `THIRD_PARTY.md`).
 
-`./gradlew testDebugUnitTest` currently runs 124 tests.
+`./gradlew testDebugUnitTest` currently runs 95 tests.
 
 ## Device instrumentation tests
 
@@ -68,7 +61,7 @@ app keeps its offline, dependency-free runtime.
 It checks byte order, the IFD graph, entry types and offsets, truncated files, strip/tile layout,
 compression codes, required DNG tags, colour-matrix/white-balance presence, CFA and black-level rules,
 active area and crop ranges, and opcode lists (always big-endian, even in a little-endian TIFF). The
-`APP-*` codes flag valid DNG features the app parser does not handle, such as CMYK LinearRaw or
+`APP-*` codes flag valid DNG features the app parser does not handle, such as LinearRaw or
 non-LJPEG tiles.
 
 Build and test with Docker, so no host GHC is required:
@@ -113,7 +106,7 @@ The debug build accepts this because the service is started as the app UID; the 
 exported. A release build has to go through the normal MediaStore scan flow.
 
 Expected result: `DCIM/Processed/sample.jpg` exists, is a valid JPEG at the `DefaultCropSize`
-dimensions, and `DngParser` logs all twelve pipeline steps. `adb logcat | grep -E 'GL_INVALID|
+dimensions, and `DngParser` logs the four v5 render steps plus the save. `adb logcat | grep -E 'GL_INVALID|
 GL_OUT_OF_MEMORY'` should be empty. Run the same file twice and compare the output: the pipeline is
 deterministic for identical input.
 

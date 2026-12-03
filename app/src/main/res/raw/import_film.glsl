@@ -1,11 +1,10 @@
 /*
  * Film emulation profiles applied to display-referred sRGB after gamma encoding.
  * These are original approximations of classic film stocks, not measured LUTs.
- * This file is included by both the StagePipeline tone map and the legacy v5
- * output shader, so it must stay self-contained: no uniforms or helper functions
- * from the including shader may be referenced here.
- * ShaderLoader flattens an imported file onto one line, so this file must not
- * contain line comments: use block comments only.
+ * This file is expanded into the v5 output shader by legacy/Shaders, so it must
+ * stay self-contained: no uniforms or helper functions from the including shader
+ * may be referenced here. Keep line comments out of this file; use block
+ * comments only.
  *
  * Profile ids are shared with Preferences.FilmProfile:
  *   0 off, 1 Portra 400, 2 Velvia 50, 3 HP5 Plus.

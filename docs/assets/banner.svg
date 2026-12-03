@@ -49,8 +49,8 @@
     <rect x="64" y="224" width="124" height="34" rx="17" fill="#102a2a" stroke="#35d0ba" stroke-opacity="0.45"/>
     <text x="126" y="246" text-anchor="middle" fill="#7ff0dd">CFA → v5</text>
 
-    <rect x="200" y="224" width="120" height="34" rx="17" fill="#111d33" stroke="#5b8cff" stroke-opacity="0.45"/>
-    <text x="260" y="246" text-anchor="middle" fill="#a9c1ff">LinearRaw</text>
+    <rect x="200" y="224" width="140" height="34" rx="17" fill="#111d33" stroke="#5b8cff" stroke-opacity="0.45"/>
+    <text x="270" y="246" text-anchor="middle" fill="#a9c1ff">Lossless JPEG</text>
 
     <rect x="332" y="224" width="132" height="34" rx="17" fill="#2a2110" stroke="#f5a623" stroke-opacity="0.45"/>
     <text x="398" y="246" text-anchor="middle" fill="#ffd48a">No network</text>

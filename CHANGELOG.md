@@ -20,6 +20,16 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
   the output JPEG gets the stock tag before the extension, e.g.
   `IMG_0001_DNGP_Portra400.jpg`. The tag comes from the applied profile, so **Off** adds nothing.
 
+### Removed
+
+- The 2021 `StagePipeline` and everything that existed only for it: `pipeline/`, `gl/`, `colorspace/`,
+  `math/`, `util/ShaderLoader`, the `stage*.glsl` shaders and their `import_*` helpers. It produced a
+  brighter, flatter image than v5 and is no longer compiled into the APK.
+- LinearRaw support: `LinearRawReader`, its parser branches, per-channel level handling and tests.
+  LinearRaw has no v5 renderer and is now rejected with a clear parser error instead of falling back
+  to the 2021 path.
+- **Exposure fusion** and **AHE** settings, which only the 2021 pipeline consumed.
+
 ## [26 v1203] - 2026-12-03
 
 ### Fixed

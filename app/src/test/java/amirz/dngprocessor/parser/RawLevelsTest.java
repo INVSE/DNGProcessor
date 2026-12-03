@@ -84,38 +84,6 @@ public class RawLevelsTest {
     }
 
     @Test
-    public void missingLinearRawLevelUsesFallback() {
-        assertArrayEquals(new int[]{0, 0, 0},
-                RawLevels.expandChannelLevel(null, 3, 0));
-        assertArrayEquals(new int[]{65535, 65535, 65535},
-                RawLevels.expandChannelLevel(new int[0], 3, 65535));
-    }
-
-    @Test
-    public void singleLinearRawLevelIsBroadcastPerChannel() {
-        assertArrayEquals(new int[]{512, 512, 512},
-                RawLevels.expandChannelLevel(new int[]{512}, 3, 0));
-    }
-
-    @Test
-    public void linearRawLevelsKeepRgbOrder() {
-        assertArrayEquals(new int[]{10, 20, 30},
-                RawLevels.expandChannelLevel(new int[]{10, 20, 30}, 3, 0));
-        assertArrayEquals(new int[]{4000, 4100, 4200},
-                RawLevels.expandChannelLevel(new int[]{4000, 4100, 4200, 9}, 3, 0));
-    }
-
-    @Test
-    public void shortenedLinearRawLevelIsRejected() {
-        try {
-            RawLevels.expandChannelLevel(new int[]{10, 20}, 3, 0);
-            fail("Expected ParseException");
-        } catch (ParseException expected) {
-            // A 2x2 CFA block cannot describe three colour samples.
-        }
-    }
-
-    @Test
     public void whiteXyDerivesGreenNormalisedNeutral() {
         float[] neutral = RawLevels.neutralFromWhiteXY(0.3127f, 0.3290f, new float[]{
                 1, 0, 0,

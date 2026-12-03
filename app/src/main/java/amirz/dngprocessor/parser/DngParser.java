@@ -18,13 +18,11 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 
-import amirz.dngprocessor.pipeline.StagePipeline;
 import amirz.dngprocessor.util.AtomicFile;
 import amirz.dngprocessor.util.NotifHandler;
 import amirz.dngprocessor.util.Path;
 import amirz.dngprocessor.Preferences;
 import amirz.dngprocessor.device.DeviceMap;
-import amirz.dngprocessor.util.ShaderLoader;
 import amirz.dngprocessor.params.ProcessParams;
 import amirz.dngprocessor.params.SensorParams;
 
@@ -99,8 +97,8 @@ public class DngParser {
      * a flat stream and are wrapped at the block row width, not at the JPEG's
      * own width (a CFA tile may be coded with several interleaved components).
      *
-     * @param samplesPerPixel samples per pixel the block grid is assembled for:
-     *                        one for CFA, three for LinearRaw RGB
+     * @param samplesPerPixel samples per pixel the block grid is assembled for;
+     *                        this build only accepts one (CFA)
      */
     private static byte[] readLosslessJpeg(ByteBuffer wrap, SparseArray<TIFFTag> tags,
                                            int width, int height, int samplesPerPixel) {
@@ -206,54 +204,15 @@ public class DngParser {
     }
 
     /**
-     * Reads uncompressed samples. CFA data is strip-based in this build;
-     * LinearRaw may use strips or the tile grid the lossless JPEG reader also
-     * accepts.
+     * Reads uncompressed CFA samples. CFA data is strip-based in this build.
      */
     private byte[] readUncompressed(ByteBuffer wrap, SparseArray<TIFFTag> tags,
-                                    SensorParams sensor, int samplesPerPixel,
-                                    int bitsPerSample) {
+                                    SensorParams sensor, int bitsPerSample) {
         int base = wrap.arrayOffset();
         int limit = base + wrap.limit();
         TIFFTag linearizationTag = tags.get(TIFF.TAG_LinearizationTable);
         int[] linearizationTable = linearizationTag != null
                 ? linearizationTag.getIntArray() : null;
-
-        if (sensor.linearRaw) {
-            int blockWidth = sensor.inputWidth;
-            int blockHeight = sensor.inputHeight;
-            int[] offsets;
-            int[] byteCounts;
-
-            TIFFTag tileOffsets = tags.get(TIFF.TAG_TileOffsets);
-            TIFFTag tileByteCounts = tags.get(TIFF.TAG_TileByteCounts);
-            if (tileOffsets != null && tileByteCounts != null) {
-                offsets = tileOffsets.getIntArray();
-                byteCounts = tileByteCounts.getIntArray();
-                TIFFTag tileWidth = tags.get(TIFF.TAG_TileWidth);
-                TIFFTag tileLength = tags.get(TIFF.TAG_TileLength);
-                if (tileWidth == null || tileLength == null) {
-                    throw new ParseException("Tiled DNG is missing TileWidth or TileLength");
-                }
-                blockWidth = tileWidth.getInt();
-                blockHeight = tileLength.getInt();
-            } else {
-                offsets = getTag(tags, TIFF.TAG_StripOffsets).getIntArray();
-                byteCounts = getTag(tags, TIFF.TAG_StripByteCounts).getIntArray();
-                if (offsets.length != byteCounts.length) {
-                    throw new ParseException("StripOffsets was not equal to StripByteCounts");
-                }
-                TIFFTag rowsTag = tags.get(TIFF.TAG_RowsPerStrip);
-                int rows = rowsTag != null ? rowsTag.getInt() : 0;
-                if (rows > 0 && rows < sensor.inputHeight) {
-                    blockHeight = rows;
-                }
-            }
-
-            return LinearRawReader.read(wrap.array(), base, limit, offsets, byteCounts,
-                    sensor.inputWidth, sensor.inputHeight, blockWidth, blockHeight,
-                    samplesPerPixel, bitsPerSample, linearizationTable);
-        }
 
         int[] stripOffsets = getTag(tags, TIFF.TAG_StripOffsets).getIntArray();
         int[] stripByteCounts = getTag(tags, TIFF.TAG_StripByteCounts).getIntArray();
@@ -330,16 +289,15 @@ public class DngParser {
         TIFFTag photometricTag = tags.get(TIFF.TAG_PhotometricInterpretation);
         int photometric = photometricTag != null
                 ? photometricTag.getInt() : TIFF.PHOTOMETRIC_CFA;
-        // LinearRaw is already demosaiced camera-native colour: three samples
-        // per pixel and no CFA pattern. Everything after the sample buffer
-        // differs from the Bayer path, so the flag travels in SensorParams.
-        sensor.linearRaw = photometric == TIFF.PHOTOMETRIC_LINEAR_RAW;
-        if (!sensor.linearRaw && photometricTag != null
-                && photometric != TIFF.PHOTOMETRIC_CFA) {
-            throw new ParseException("Unsupported DNG photometric interpretation "
-                    + photometric + " (only CFA and LinearRaw are supported)");
+        // Only CFA DNGs have a renderer in this build: the v5 pipeline needs a
+        // Bayer mosaic. LinearRaw has no equivalent path and is rejected up front
+        // instead of decoding a buffer nothing can render.
+        if (photometricTag != null && photometric != TIFF.PHOTOMETRIC_CFA) {
+            String reason = photometric == TIFF.PHOTOMETRIC_LINEAR_RAW
+                    ? "LinearRaw DNGs are not supported (the renderer is v5 CFA only)"
+                    : "Unsupported DNG photometric interpretation " + photometric;
+            throw new ParseException(reason);
         }
-
         TIFFTag bitsTag = tags.get(TIFF.TAG_BitsPerSample);
         int bitsPerSample = bitsTag != null ? bitsTag.getInt() : 16;
         if (bitsTag != null) {
@@ -352,18 +310,15 @@ public class DngParser {
 
         TIFFTag sppTag = tags.get(TIFF.TAG_SamplesPerPixel);
         int samplesPerPixel = sppTag != null ? sppTag.getInt() : 1;
-        int decodedSamplesPerPixel = sensor.linearRaw ? LinearRawReader.CHANNELS : 1;
-        if (sensor.linearRaw) {
-            LinearRawReader.checkSamplesPerPixel(samplesPerPixel);
-        } else if (samplesPerPixel != 1) {
+        if (samplesPerPixel != 1) {
             throw new ParseException("CFA DNG with SamplesPerPixel="
                     + samplesPerPixel + " is not supported");
         }
+        int decodedSamplesPerPixel = 1;
 
         byte[] rawImageInput;
         if (compression == 1) {
-            rawImageInput = readUncompressed(wrap, tags, sensor, samplesPerPixel,
-                    bitsPerSample);
+            rawImageInput = readUncompressed(wrap, tags, sensor, bitsPerSample);
             sensor.inputStride = sensor.inputWidth * decodedSamplesPerPixel * 2;
         } else if (compression == 7) {
             rawImageInput = readLosslessJpeg(wrap, tags, sensor.inputWidth, sensor.inputHeight,
@@ -377,48 +332,21 @@ public class DngParser {
         TIFFTag repeatDimTag = tags.get(TIFF.TAG_BlackLevelRepeatDim);
         TIFFTag whiteLevelTag = tags.get(TIFF.TAG_WhiteLevel);
         int defaultWhiteLevel = (1 << bitsPerSample) - 1;
-        if (sensor.linearRaw) {
-            // A demosaiced image has no 2x2 CFA block: levels are per RGB sample.
-            int[] repeatDim = repeatDimTag != null ? repeatDimTag.getIntArray() : null;
-            if (repeatDim != null && repeatDim.length >= 2
-                    && (long) repeatDim[0] * repeatDim[1] != 1) {
-                throw new ParseException("LinearRaw with a "
-                        + repeatDim[0] + "x" + repeatDim[1]
-                        + " BlackLevelRepeatDim is not supported");
-            }
-            sensor.channelBlackLevel = RawLevels.expandChannelLevel(
-                    blackLevelTag != null ? blackLevelTag.getIntArray() : null,
-                    LinearRawReader.CHANNELS, 0);
-            sensor.channelWhiteLevel = RawLevels.expandChannelLevel(
-                    whiteLevelTag != null ? whiteLevelTag.getIntArray() : null,
-                    LinearRawReader.CHANNELS, defaultWhiteLevel);
-            for (int c = 0; c < LinearRawReader.CHANNELS; c++) {
-                if (sensor.channelWhiteLevel[c] <= sensor.channelBlackLevel[c]) {
-                    throw new ParseException("WhiteLevel " + sensor.channelWhiteLevel[c]
-                            + " is not above black level " + sensor.channelBlackLevel[c]);
-                }
-            }
-            // Keep the scalar field meaningful for logging and the opcode path.
-            sensor.whiteLevel = Math.max(sensor.channelWhiteLevel[0],
-                    Math.max(sensor.channelWhiteLevel[1], sensor.channelWhiteLevel[2]));
-            sensor.cfa = -1;
-        } else {
-            sensor.cfaVal = getTag(tags, TIFF.TAG_CFAPattern).getByteArray();
-            sensor.cfa = CFAPattern.get(sensor.cfaVal);
-            if (sensor.cfa < 0) {
-                throw new ParseException("Unsupported CFA pattern "
-                        + Arrays.toString(sensor.cfaVal));
-            }
-            sensor.blackLevelPattern = RawLevels.expandBlackLevel(
-                    blackLevelTag != null ? blackLevelTag.getIntArray() : null,
-                    repeatDimTag != null ? repeatDimTag.getIntArray() : null);
-            sensor.whiteLevel = whiteLevelTag != null
-                    ? whiteLevelTag.getInt() : defaultWhiteLevel;
-            for (int level : sensor.blackLevelPattern) {
-                if (sensor.whiteLevel <= level) {
-                    throw new ParseException("WhiteLevel " + sensor.whiteLevel
-                            + " is not above black level " + level);
-                }
+        sensor.cfaVal = getTag(tags, TIFF.TAG_CFAPattern).getByteArray();
+        sensor.cfa = CFAPattern.get(sensor.cfaVal);
+        if (sensor.cfa < 0) {
+            throw new ParseException("Unsupported CFA pattern "
+                    + Arrays.toString(sensor.cfaVal));
+        }
+        sensor.blackLevelPattern = RawLevels.expandBlackLevel(
+                blackLevelTag != null ? blackLevelTag.getIntArray() : null,
+                repeatDimTag != null ? repeatDimTag.getIntArray() : null);
+        sensor.whiteLevel = whiteLevelTag != null
+                ? whiteLevelTag.getInt() : defaultWhiteLevel;
+        for (int level : sensor.blackLevelPattern) {
+            if (sensor.whiteLevel <= level) {
+                throw new ParseException("WhiteLevel " + sensor.whiteLevel
+                        + " is not above black level " + level);
             }
         }
 
@@ -518,20 +446,9 @@ public class DngParser {
         sensor.outputOffsetY = crop[1];
         Bitmap argbOutput = Bitmap.createBitmap(crop[2], crop[3], Bitmap.Config.ARGB_8888);
 
-        if (sensor.linearRaw) {
-            // OpcodeList applies CFA-order black levels and a scalar white level to
-            // each sample; that geometry does not exist for interleaved RGB. Skipping
-            // the list keeps the image linear and unvignetted instead of corrupting it.
-            if (tags.get(TIFF.TAG_OpcodeList1) != null
-                    || tags.get(TIFF.TAG_OpcodeList2) != null
-                    || tags.get(TIFF.TAG_OpcodeList3) != null) {
-                Log.w(TAG, "LinearRaw: opcode lists are not applied");
-            }
-        } else {
-            applyOpcodeLists(tags, rawImageInput, sensor, pref.gainMap.get());
-        }
+        applyOpcodeLists(tags, rawImageInput, sensor, pref.gainMap.get());
 
-        ProcessParams process = ProcessParams.getPreset(Preferences.postProcess());
+        ProcessParams process = new ProcessParams();
         process.saturationMap = new float[] {
                 pref.saturationRed.get(),
                 pref.saturationYellow.get(),
@@ -544,9 +461,7 @@ public class DngParser {
         };
         process.satLimit = pref.saturationLimit.get();
         process.denoiseFactor = pref.noiseReduce.get() ? 100 : 0;
-        process.exposeFuse = pref.exposeFuse.get();
         process.lce = pref.lce.get();
-        process.ahe = pref.ahe.get();
         process.filmProfile = Preferences.filmProfile().ordinal();
 
         // Override sensor and process settings with model specific ones
@@ -561,61 +476,38 @@ public class DngParser {
         }
 
         final int[] steps = { 0 };
-        final long[] lastTimestamp = { System.currentTimeMillis() };
         // The TIFF tags and the raw samples are now copied out of the file buffer. Drop the
         // full DNG byte[] before the GL pipeline allocates textures for a large image.
         wrap = null;
         reader.releaseBuffer();
-        if (!sensor.linearRaw) {
-            // The upstream v5 release is the reference image path for this fork. It renders
-            // standard CFA DNGs into the same ARGB bitmap with the original 2019 shaders and
-            // tone map. LinearRaw stays on the newer StagePipeline.
-            amirz.dngprocessor.legacy.Shaders.load(mContext);
-            amirz.dngprocessor.legacy.params.SensorParams legacySensor =
-                    toLegacySensor(sensor, legacyNeutral);
-            amirz.dngprocessor.legacy.params.ProcessParams legacyProcess =
-                    amirz.dngprocessor.legacy.params.ProcessParams.getPreset(
-                            Preferences.postProcess());
-            legacyProcess.saturationMap = process.saturationMap;
-            legacyProcess.satLimit = process.satLimit;
-            legacyProcess.denoiseFactor = process.denoiseFactor;
-            legacyProcess.lce = process.lce;
-            legacyProcess.filmProfile = process.filmProfile;
 
-            steps[0] = 4;
-            NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 0);
-            try (amirz.dngprocessor.legacy.RawConverter converter =
-                         new amirz.dngprocessor.legacy.RawConverter(
-                                 legacySensor, legacyProcess, rawImageInput, argbOutput)) {
-                converter.sensorToIntermediate();
-                NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 1);
-                converter.analyzeIntermediate();
-                NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 2);
-                converter.blurIntermediate();
-                NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 3);
-                converter.intermediateToOutput();
-                NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 4);
-            }
-        } else {
-            ShaderLoader loader = ShaderLoader.getInstance(mContext);
-            try (StagePipeline pipeline = new StagePipeline(
-                    sensor, process, rawImageInput, argbOutput, loader)) {
-                // StagePipeline's PreProcess owns the array until it uploads it; the local
-                // reference is not needed and would otherwise keep it alive for the whole
-                // conversion.
-                rawImageInput = null;
-                pipeline.execute((completed, total, tag) -> {
-                    if (completed > 0) {
-                        long ts = System.currentTimeMillis();
-                        Log.w(TAG, "Took " + (ts - lastTimestamp[0]) + " ms");
-                        lastTimestamp[0] = ts;
-                    }
+        // The upstream v5 release is the only image path in this build. It renders CFA DNGs
+        // into the ARGB bitmap with the original 2019 shaders and tone map.
+        amirz.dngprocessor.legacy.Shaders.load(mContext);
+        amirz.dngprocessor.legacy.params.SensorParams legacySensor =
+                toLegacySensor(sensor, legacyNeutral);
+        amirz.dngprocessor.legacy.params.ProcessParams legacyProcess =
+                amirz.dngprocessor.legacy.params.ProcessParams.getPreset(
+                        Preferences.postProcess());
+        legacyProcess.saturationMap = process.saturationMap;
+        legacyProcess.satLimit = process.satLimit;
+        legacyProcess.denoiseFactor = process.denoiseFactor;
+        legacyProcess.lce = process.lce;
+        legacyProcess.filmProfile = process.filmProfile;
 
-                    steps[0] = total;
-                    NotifHandler.progress(mContext, total + ADD_STEPS, completed);
-                    Log.w(TAG, "Raw conversion step " + tag + ": " + completed + "/" + total);
-                });
-            }
+        steps[0] = 4;
+        NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 0);
+        try (amirz.dngprocessor.legacy.RawConverter converter =
+                     new amirz.dngprocessor.legacy.RawConverter(
+                             legacySensor, legacyProcess, rawImageInput, argbOutput)) {
+            converter.sensorToIntermediate();
+            NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 1);
+            converter.analyzeIntermediate();
+            NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 2);
+            converter.blurIntermediate();
+            NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 3);
+            converter.intermediateToOutput();
+            NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 4);
         }
 
         NotifHandler.progress(mContext, steps[0] + ADD_STEPS, steps[0] + STEP_SAVE);

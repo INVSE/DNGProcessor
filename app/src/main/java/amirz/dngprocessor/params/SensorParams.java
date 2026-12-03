@@ -6,15 +6,9 @@ public class SensorParams {
     public int inputWidth;
     public int inputHeight;
     public int inputStride;
-    /** True for demosaiced LinearRaw data: no CFA pattern, three samples per pixel. */
-    public boolean linearRaw;
     public int cfa;
     public byte[] cfaVal;
     public int[] blackLevelPattern;
-    /** Per-RGB black levels for LinearRaw; unused when {@link #linearRaw} is false. */
-    public int[] channelBlackLevel;
-    /** Per-RGB white levels for LinearRaw; unused when {@link #linearRaw} is false. */
-    public int[] channelWhiteLevel;
     public int whiteLevel;
     public int referenceIlluminant1;
     public int referenceIlluminant2;
