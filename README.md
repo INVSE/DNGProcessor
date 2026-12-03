@@ -43,8 +43,8 @@ last tagged release is `v5` (2019), which is also the version F-Droid builds; se
 - Film emulation: Off, Kodak Portra 400, Fuji Velvia 50 and Ilford HP5 Plus looks, applied to the
   display-referred image after tone mapping. The profiles are original approximations, not measured
   LUTs, and are selected under Settings → Pipeline → Film emulation.
-- Device profiles for OnePlus 3/5/6/7, Xiaomi Mi 9 and Redmi, Moto G6 and Sony Xperia SOG05, plus a
-  generic profile used for any other model.
+- Device profiles for OnePlus 3/5/6/7, Xiaomi Mi 9 and Redmi, and Moto G6, plus a generic profile
+  used for any other model.
 - Settings: manual selection, reprocess, background processing, output folder, `_DNGP` filename
   suffix, delete original, durable writes, per-hue saturation map, post-processing preset, noise
   reduction, exposure fusion, local contrast (LCE), adaptive histogram equalisation (AHE), forward
@@ -85,8 +85,9 @@ is built against API 28 (`targetSdkVersion 28`) and uses the legacy external-sto
 | `BlurLCE` | `stage3_2_blur_fs` | Multi-scale local contrast enhancement |
 | `ToneMap` | `stage3_3_tonemap_fs` | xyY → XYZ → ProPhoto → sRGB, saturation map, ACR3 tone curve, optional film emulation, dithering |
 
-Exposure fusion is off by default; local contrast, AHE and the other post-processing switches are in
-Settings. `Disabled`, `Natural`, and `Boosted` presets change histogram strength and saturation.
+Exposure fusion is on by default, matching upstream; local contrast, AHE and the other
+post-processing switches are in Settings. `Disabled`, `Natural`, and `Boosted` presets change
+histogram strength and saturation.
 A more detailed description is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Requirements
