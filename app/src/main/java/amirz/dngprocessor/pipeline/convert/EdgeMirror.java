@@ -17,8 +17,12 @@ public class EdgeMirror extends Stage {
     protected void execute(StagePipeline.StageMap previousStages) {
         GLPrograms converter = getConverter();
 
+        // The Bayer path already produces xyY in ToIntermediate. LinearRaw skips
+        // demosaic, so ChromaFilter converts its sensor RGB to xyY instead.
         ChromaFilter chromaFilter = previousStages.getStage(ChromaFilter.class);
-        mIntermediate = chromaFilter.getIntermediate();
+        mIntermediate = chromaFilter != null
+                ? chromaFilter.getIntermediate()
+                : previousStages.getStage(ToIntermediate.class).getIntermediate();
         int w = mIntermediate.getWidth();
         int h = mIntermediate.getHeight();
 

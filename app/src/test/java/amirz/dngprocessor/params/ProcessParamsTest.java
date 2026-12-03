@@ -42,6 +42,17 @@ public class ProcessParamsTest {
         assertFalse(params.exposeFuse);
         assertFalse(params.lce);
         assertFalse(params.ahe);
+        assertEquals(0, params.filmProfile);
         assertNotSame(params, ProcessParams.getPreset(Preferences.PostProcessMode.Natural));
+    }
+
+    @Test
+    public void filmProfileIdsMatchTheToneMapShader() {
+        // The tone map shader hard-codes these ids; reordering the enum would
+        // silently select a different film look.
+        assertEquals(0, Preferences.FilmProfile.Off.ordinal());
+        assertEquals(1, Preferences.FilmProfile.Portra400.ordinal());
+        assertEquals(2, Preferences.FilmProfile.Velvia50.ordinal());
+        assertEquals(3, Preferences.FilmProfile.HP5Plus.ordinal());
     }
 }

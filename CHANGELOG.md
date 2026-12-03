@@ -6,6 +6,22 @@ All notable changes to this fork are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Restored the upstream DNG Processor image path. The fork-only Hamilton-Adams demosaic, green-guided
+  bilateral denoise, clipped-highlight reconstruction, linear-sRGB highlight knee and luma unsharp mask
+  produced false colour around defocused highlights and over-smoothed fine detail. Demosaic, highlight
+  handling and tone mapping now match upstream again; on the same Sony DNG the output is pixel-identical
+  to upstream `29a188b`. The LinearRaw path keeps a pass-through sensor-RGB → xyY conversion.
+
+### Added
+
+- Film emulation in the final tone-mapping pass: **Off**, **Kodak Portra 400**, **Fuji Velvia 50** and
+  **Ilford HP5 Plus**. The profiles are original GLSL approximations of the film stocks (warm soft
+  colour, saturated slide contrast, and panchromatic black and white with fine grain), applied to the
+  display-referred sRGB image before dithering. They can be selected under
+  **Settings → Pipeline → Film emulation** and add no extra render pass.
+
 ## [26.1] - 2026-12-03
 
 ### Fixed

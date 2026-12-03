@@ -22,6 +22,7 @@ public class ShaderLoader {
             sInstance.mapImport("gamma", R.raw.import_gamma);
             sInstance.mapImport("highlight", R.raw.import_highlight);
             sInstance.mapImport("gaussian", R.raw.import_gaussian);
+            sInstance.mapImport("film", R.raw.import_film);
             sInstance.mapImport("load3x3", R.raw.import_load3x3);
             sInstance.mapImport("load3x3v2", R.raw.import_load3x3v2);
             sInstance.mapImport("load3x3v3", R.raw.import_load3x3v3);

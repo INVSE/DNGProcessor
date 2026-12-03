@@ -37,6 +37,9 @@ public class ProcessParams {
     public boolean lce;
     public boolean ahe;
 
+    /** Film look id shared with the tone map shader; 0 is off. */
+    public int filmProfile;
+
     private ProcessParams() {
     }
 }

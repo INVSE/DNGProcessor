@@ -55,13 +55,13 @@ new texture; later stages read earlier textures through `StageMap`.
 
 1. **PreProcess** — normalises raw samples by black/white level, applies a gain map, handles bad pixels.
 2. **GreenDemosaic** — interpolates green at red/blue sites using directional gradients and a Su-style
-   correction.
-3. **ToIntermediate** — interpolates red/blue against green, applies white balance, reconstructs
-   highlights, converts sensor RGB to XYZ and then xyY.
+   correction (upstream Laroche/Prescott path).
+3. **ToIntermediate** — interpolates red/blue against green with ratio bilinear weights, applies white
+   balance, extends the white point in clipped highlights, converts sensor RGB to XYZ and then xyY.
    For LinearRaw, `PreProcess` writes the three-channel sensor RGB texture itself (per-channel black
    and white levels, gain map, the same highlight reconstruction); `GreenDemosaic` and
-   `ToIntermediate` are not added to the stage list, and `ChromaFilter` reads the `PreProcess`
-   texture instead.
+   `ToIntermediate` are not added to the stage list, and a pass-through `ChromaFilter` converts the
+   `PreProcess` sensor RGB texture to xyY.
 4. **EdgeMirror** — mirrors borders so later blurs do not sample invalid data.
 5. **DoubleExpose / Laplace / Merge** — optional exposure fusion: two virtual exposures, a Laplacian
    pyramid, and weighted recombination of detail.
@@ -69,7 +69,10 @@ new texture; later stages read earlier textures through `StageMap`.
 7. **BilateralFilter** — edge-aware smoothing; disabled by default in the current stage list.
 8. **MergeDetail** — applies the histogram transfer function and detail merge.
 9. **BlurLCE** — multi-scale local contrast enhancement on the luminance channel.
-10. **ToneMap** — xyY → XYZ → ProPhoto → sRGB, saturation mapping, ACR3 tone curve, sRGB encoding, dithering.
+10. **ToneMap** — xyY → XYZ → ProPhoto → sRGB, saturation mapping, ACR3 tone curve, sRGB encoding,
+    optional film emulation, dithering. Film emulation runs on the display-referred sRGB result:
+    `import_film.glsl` defines Portra 400, Velvia 50 and HP5 Plus looks, selected by the
+    `filmProfile` uniform and disabled at `0`.
 
 Rendering uses 48-row tiles. Intermediate textures are FP16; the final image is ARGB_8888 and is read
 back with `glReadPixels` block by block, converted from RGBA to ARGB, and written directly into the

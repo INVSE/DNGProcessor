@@ -50,6 +50,12 @@
     <string name="pref_forward_matrix_desc">Настройка под конкретное устройство</string>
     <string name="pref_gain_map_title">Карта усиления</string>
     <string name="pref_gain_map_desc">Расширяет динамический диапазон</string>
+    <string name="pref_film_profile_title">Эмуляция плёнки</string>
+    <string name="pref_film_profile_desc">Накладывает вид классической плёнки на JPEG</string>
+    <string name="film_profile_off">Выключено</string>
+    <string name="film_profile_portra">Kodak Portra 400</string>
+    <string name="film_profile_velvia">Fuji Velvia 50</string>
+    <string name="film_profile_hp5">Ilford HP5 Plus</string>
 
     <string name="category_other">Другое</string>
     <string name="pref_donate_title">Поддержать</string>
