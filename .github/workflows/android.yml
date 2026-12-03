@@ -46,9 +46,31 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
+      - name: Run JVM unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DNGProcessor-debug
           path: app/build/outputs/apk/debug/DNGProcessor-debug.apk
           if-no-files-found: error
+
+  dng-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up GHC
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: '9.4.7'
+
+      - name: Build dng-check
+        working-directory: tools/dng-check
+        run: ghc -O2 -optl-s -o dng-check dng-check.hs
+
+      - name: Run dng-check fixture tests
+        working-directory: tools/dng-check
+        run: ./test/run-tests.sh
