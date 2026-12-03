@@ -39,12 +39,15 @@ last tagged release is `v5` (2019), which is also the version F-Droid builds; se
   [Known limitations](#known-limitations) for the exact boundaries.
 - GPU pipeline: black/white level normalisation, Hamilton-Adams demosaic, white balance, green-guided
   denoise, highlight reconstruction, local contrast, tone mapping, and unsharp masking.
+- Film emulation: Off, Kodak Portra 400, Fuji Velvia 50 and Ilford HP5 Plus looks, applied to the
+  display-referred image after tone mapping. The profiles are original approximations, not measured
+  LUTs, and are selected under Settings → Pipeline → Film emulation.
 - Device profiles for OnePlus 3/5/6/7, Xiaomi Mi 9 and Redmi, Moto G6 and Sony Xperia SOG05, plus a
   generic profile used for any other model.
 - Settings: manual selection, reprocess, background processing, output folder, `_DNGP` filename
   suffix, delete original, durable writes, per-hue saturation map, post-processing preset, noise
   reduction, exposure fusion, local contrast (LCE), adaptive histogram equalisation (AHE), forward
-  matrix and gain map.
+  matrix, gain map and film emulation.
 - English and Russian interface strings, with a language picker in Settings → Other → Language.
 - Keeps the RAW file by default. The app has no network permission and no telemetry.
 
@@ -79,7 +82,7 @@ is built against API 28 (`targetSdkVersion 28`) and uses the legacy external-sto
 | `BilateralFilter` | `stage2_3_bilateral`, `stage2_3_median` | Optional edge-aware smoothing; disabled in the default path |
 | `MergeDetail` | `stage2_4_merge_detail` | Histogram transfer function and detail merge |
 | `BlurLCE` | `stage3_2_blur_fs` | Multi-scale local contrast enhancement |
-| `ToneMap` | `stage3_3_tonemap_fs` | xyY → XYZ → ProPhoto → sRGB, saturation map, hue-preserving highlight knee, ACR3 tone curve, luma unsharp mask, dithering |
+| `ToneMap` | `stage3_3_tonemap_fs` | xyY → XYZ → ProPhoto → sRGB, saturation map, hue-preserving highlight knee, ACR3 tone curve, luma unsharp mask, optional film emulation, dithering |
 
 Exposure fusion is off by default; local contrast, AHE and the other post-processing switches are in
 Settings. `Disabled`, `Natural`, and `Boosted` presets change sharpening, histogram strength, and
@@ -147,6 +150,10 @@ Pipeline and output:
   are reconstructed from green and the white-balance ratios.
 - Exposure fusion is off by default, and a thresholded luma unsharp mask restores microcontrast after
   tone mapping.
+- Film emulation adds three optional looks in the final tone-mapping pass: Portra 400 (soft warm
+  colour), Velvia 50 (strong contrast and saturation) and HP5 Plus (panchromatic black and white with
+  fine grain). They are implemented as GLSL curves and colour mixes in `import_film.glsl`, not as
+  downloaded LUTs, and can be turned off with the **Off** entry.
 - Shader programs are linked once, uniform and attribute locations are cached, and the block loop
   flushes once per stage instead of after every 48-row block; a 12 MP conversion on the emulator went
   from 1.77 s to about 1.3 s with byte-identical output.
@@ -161,7 +168,7 @@ App and tooling:
 
 - English and Russian strings with an in-app language picker, applied through `LocaleHelper` in
   `attachBaseContext` for `MainActivity` and `DngParseService`.
-- 124 JVM tests covering the parser, packed sample layouts, LinearRaw, lossless JPEG (including a real
+- 125 JVM tests covering the parser, packed sample layouts, LinearRaw, lossless JPEG (including a real
   Pixel 4a tile), `AtomicFile`, output naming, TIFF tags, CFA patterns, block division and histogram
   logic; 6 device tests for output paths and locale handling.
 - `tools/dng-check`, a dev-only Haskell TIFF/DNG structure and metadata checker, built and tested in

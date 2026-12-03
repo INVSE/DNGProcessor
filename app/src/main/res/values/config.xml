@@ -12,6 +12,20 @@
         <item>Boosted</item>
     </string-array>
 
+    <string-array translatable="false" name="film_profile_names">
+        <item>@string/film_profile_off</item>
+        <item>@string/film_profile_portra</item>
+        <item>@string/film_profile_velvia</item>
+        <item>@string/film_profile_hp5</item>
+    </string-array>
+
+    <string-array translatable="false" name="film_profile_values">
+        <item>Off</item>
+        <item>Portra400</item>
+        <item>Velvia50</item>
+        <item>HP5Plus</item>
+    </string-array>
+
     <string-array translatable="false" name="language_names">
         <item>@string/language_system</item>
         <item>@string/language_english</item>
@@ -25,6 +39,7 @@
     </string-array>
 
     <string name="pref_post_process_default" translatable="false">Natural</string>
+    <string name="pref_film_profile_default" translatable="false">Off</string>
 
     <bool name="pref_background_process_default">true</bool>
     <bool name="pref_delete_original_default">false</bool>

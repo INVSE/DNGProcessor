@@ -71,6 +71,7 @@ public class ToneMap extends Stage {
         converter.seti("outOffset", sensor.outputOffsetX, sensor.outputOffsetY);
 
         converter.seti("lce", process.lce ? 1 : 0);
+        converter.seti("filmProfile", process.filmProfile);
         //NoiseReduce.NRParams nrParams = previousStages.getStage(NoiseReduce.class).getNRParams();
         //converter.setf("sharpenFactor", nrParams.sharpenFactor);
         //converter.setf("adaptiveSaturation", nrParams.adaptiveSaturation, nrParams.adaptiveSaturationPow);

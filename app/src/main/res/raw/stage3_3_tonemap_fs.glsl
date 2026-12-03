@@ -28,6 +28,7 @@ uniform mat3 proPhotoToSRGB; // Color transform from wide-gamut colorspace to sR
 uniform float sharpenFactor;
 uniform sampler2D saturation;
 uniform float satLimit;
+uniform int filmProfile; // 0 off, 1 Portra 400, 2 Velvia 50, 3 HP5 Plus
 
 // Dithering
 uniform usampler2D ditherTex;
@@ -244,6 +245,8 @@ vec3 dither(vec3 rgb, ivec2 xy) {
     return clamp(rgb + noise, 0.f, 1.f);
 }
 
+#include film
+
 void main() {
     ivec2 xy = ivec2(gl_FragCoord.xy) + outOffset;
     xy.y += yOffset;
@@ -265,6 +268,8 @@ void main() {
     sRGB = saturate(sRGB);
     sRGB = tonemap(sRGB);
 
-    // Gamma correct and dither at the end.
-    color = vec4(dither(gammaCorrectPixel(sRGB), xy), 1.f);
+    // Gamma correct, optionally apply a film-stock look, then dither.
+    vec3 encoded = gammaCorrectPixel(sRGB);
+    encoded = filmEmulate(encoded, filmProfile, xy);
+    color = vec4(dither(encoded, xy), 1.f);
 }

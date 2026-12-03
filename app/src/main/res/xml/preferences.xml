@@ -166,6 +166,14 @@
             android:summary="@string/pref_gain_map_desc"
             android:defaultValue="@bool/pref_gain_map_default" />
 
+        <ListPreference
+            android:key="@string/pref_film_profile"
+            android:title="@string/pref_film_profile_title"
+            android:summary="%s"
+            android:entries="@array/film_profile_names"
+            android:entryValues="@array/film_profile_values"
+            android:defaultValue="@string/pref_film_profile_default" />
+
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/category_other">

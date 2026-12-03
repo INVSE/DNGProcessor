@@ -69,7 +69,10 @@ new texture; later stages read earlier textures through `StageMap`.
 7. **BilateralFilter** — edge-aware smoothing; disabled by default in the current stage list.
 8. **MergeDetail** — applies the histogram transfer function and detail merge.
 9. **BlurLCE** — multi-scale local contrast enhancement on the luminance channel.
-10. **ToneMap** — xyY → XYZ → ProPhoto → sRGB, saturation mapping, ACR3 tone curve, sRGB encoding, dithering.
+10. **ToneMap** — xyY → XYZ → ProPhoto → sRGB, saturation mapping, ACR3 tone curve, sRGB encoding,
+    optional film emulation, dithering. Film emulation runs on the display-referred sRGB result:
+    `import_film.glsl` defines Portra 400, Velvia 50 and HP5 Plus looks, selected by the
+    `filmProfile` uniform and disabled at `0`.
 
 Rendering uses 48-row tiles. Intermediate textures are FP16; the final image is ARGB_8888 and is read
 back with `glReadPixels` block by block, converted from RGBA to ARGB, and written directly into the

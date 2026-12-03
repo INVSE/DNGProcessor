@@ -538,6 +538,7 @@ public class DngParser {
         process.exposeFuse = pref.exposeFuse.get();
         process.lce = pref.lce.get();
         process.ahe = pref.ahe.get();
+        process.filmProfile = Preferences.filmProfile().ordinal();
 
         // Override sensor and process settings with model specific ones
         TIFFTag modelTag = tags.get(TIFF.TAG_Model);

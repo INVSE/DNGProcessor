@@ -116,10 +116,28 @@ public class Preferences extends GlobalPreferences {
             new BooleanRef(R.string.pref_gain_map,
                     R.bool.pref_gain_map_default);
 
+    /*
+     * FILM EMULATION
+     */
+
+    public final StringRef filmProfile =
+            new StringRef(R.string.pref_film_profile,
+                    R.string.pref_film_profile_default);
+
     public enum PostProcessMode {
         Disabled,
         Natural,
         Boosted
+    }
+
+    /**
+     * Order defines the profile id passed to the tone map shader; do not reorder.
+     */
+    public enum FilmProfile {
+        Off,
+        Portra400,
+        Velvia50,
+        HP5Plus
     }
 
     public static class Fragment extends PreferenceFragment {
@@ -179,5 +197,14 @@ public class Preferences extends GlobalPreferences {
 
     public static PostProcessMode postProcess() {
         return PostProcessMode.valueOf(global().processMode.get());
+    }
+
+    public static FilmProfile filmProfile() {
+        try {
+            return FilmProfile.valueOf(global().filmProfile.get());
+        } catch (IllegalArgumentException e) {
+            // A value left over from a different build must not fail a conversion.
+            return FilmProfile.Off;
+        }
     }
 }
