@@ -8,23 +8,25 @@ All notable changes to this fork are documented here. The format follows
 
 ### Fixed
 
-- Restored the upstream DNG Processor image path. The fork-only Hamilton-Adams demosaic, green-guided
-  bilateral denoise, clipped-highlight reconstruction, linear-sRGB highlight knee and luma unsharp mask
-  produced false colour around defocused highlights and over-smoothed fine detail. Demosaic, highlight
-  handling and tone mapping now match upstream again; on the same Sony DNG the output is pixel-identical
-  to upstream `29a188b`. The LinearRaw path keeps a pass-through sensor-RGB → xyY conversion.
-- Restored the upstream **Exposure fusion** default (**on**). The fork had changed it to **off**, which
-  flattened the tone curve and lifted shadows compared with upstream on the same DNG.
+- Restored the **upstream v5 release (2019-03-26)** image path for standard CFA DNGs. The v5 `gl`
+  classes, shaders and tone map are embedded under `legacy/` and selected by `DngParser`; on the same
+  Sony SOG05 DNG the output is pixel-identical to the official v5 APK (mean absolute difference 0,
+  max 0). The v5 path uses its Natural preset (sharpen 0.3, histogram 0.25) and saturation limit 0.95.
+- LinearRaw continues to use the newer `StagePipeline` (`29a188b` architecture) with a pass-through
+  sensor-RGB → xyY conversion. The two paths are selected by photometric interpretation.
+- Restored the upstream **Exposure fusion** default (**on**) for the LinearRaw `StagePipeline`. The
+  fork had changed it to **off**, which flattened the tone curve and lifted shadows.
 - Removed the fork-only Sony SOG05 neutral correction. It shifted red and blue by small amounts and
   broke 1:1 colour parity with upstream; the SOG05 now uses the generic device profile.
 
 ### Added
 
-- Film emulation in the final tone-mapping pass: **Off**, **Kodak Portra 400**, **Fuji Velvia 50** and
-  **Ilford HP5 Plus**. The profiles are original GLSL approximations of the film stocks (warm soft
+- Film emulation in the LinearRaw tone-mapping pass: **Off**, **Kodak Portra 400**, **Fuji Velvia 50**
+  and **Ilford HP5 Plus**. The profiles are original GLSL approximations of the film stocks (warm soft
   colour, saturated slide contrast, and panchromatic black and white with fine grain), applied to the
   display-referred sRGB image before dithering. They can be selected under
-  **Settings → Pipeline → Film emulation** and add no extra render pass.
+  **Settings → Pipeline → Film emulation** and add no extra render pass. The v5 CFA renderer has no
+  film-emulation hook.
 
 ## [26.1] - 2026-12-03
 

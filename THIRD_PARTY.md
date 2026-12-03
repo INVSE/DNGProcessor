@@ -36,6 +36,12 @@ regression vector. SHA-256:
 `res/raw/stage1_1_fs.glsl` follows the black-level/white-level linearisation from upstream, with the
 precision guard and output clamp adapted from `eszdman/DNGProcessor` commit `260031e`.
 
+The CFA renderer under `app/src/main/java/amirz/dngprocessor/legacy/` and the matching
+`res/raw/legacy_*.glsl` shaders are copied from the upstream DNG Processor v5 release
+(tag `v5`, commit `c8b5841`, 2019-03-26). They remain under LGPL-3.0 as part of this project. The
+ported classes are `RawConverter`, `GLCore`, `GLProgram`, `Shaders`, the `generic/*` GL helpers, and
+`math/Histogram`, `math/Convolve` and `math/BlockDivider`.
+
 Portions of the tone-mapping code and curve constants are derived from AOSP/CTS sources and Adobe Camera
 Raw reference curves. AOSP material is Apache License 2.0. The relevant commits are visible in the
 upstream history (`Use Google's old ACR3 tonemap curve`, `Use Google's newer CTS tonemap`). The exact
