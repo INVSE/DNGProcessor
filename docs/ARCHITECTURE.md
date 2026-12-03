@@ -36,7 +36,7 @@ The original RAW is not modified unless **Delete original** is enabled. The outp
 | `parser/ByteReader` | Reads the content URI into memory and builds an `ExifInterface`. |
 | `parser/TagParser`, `parser/TIFF`, `parser/TIFFTag` | Minimal TIFF/IFD reader. |
 | `parser/DngParser` | Extracts sensor metadata, device overrides, runs the pipeline, writes JPEG/EXIF. |
-| `parser/OpParser` | Reads `OpcodeList2` gain-map entries. |
+| `parser/OpcodeList` | Parses DNG opcode lists 1-3 (big-endian container) and applies gain, vignette, bad-pixel, line and table opcodes to the decoded samples. |
 | `parser/LosslessJpeg` | Decodes SOF3 lossless JPEG blocks for `Compression = 7` DNGs. |
 | `util/AtomicFile` | Writes JPEG output through a temporary sibling and renames it into place. |
 | `pipeline/StagePipeline` | Owns the ordered list of GPU stages and the stage-to-stage texture map. |
@@ -75,7 +75,7 @@ The parser reads the following tags:
 - CFA pattern and black/white levels.
 - Calibration illuminants, camera calibration matrices, colour matrices, forward matrices.
 - `AsShotNeutral`, `NoiseProfile` (parsed), `DefaultCropOrigin/Size`.
-- `OpcodeList2` gain map (four planes required).
+- `OpcodeList1/2/3`: gain maps, radial vignette, bad-pixel constant and lists, per-row/column deltas and scales, `MapTable` and `MapPolynomial`. `WarpRectilinear` is parsed and used only when it is the identity; fisheye, `TrimBounds` and `WarpRectilinear2` are parsed and skipped.
 - `Model`, plus EXIF fields such as focal length, aperture, exposure time, and ISO.
 
 Known limitations:
@@ -83,9 +83,12 @@ Known limitations:
 - Uncompressed 16-bit strips (`Compression` 1) and lossless JPEG (`Compression` 7, SOF3) strips or
   tiles are supported. A lossless JPEG block may interleave several components per JPEG pixel; the
   decoded samples are a flat row-major stream wrapped at the block row width. Other compression values
-  and `SamplesPerPixel` > 1 (LinearRaw) are rejected. `ActiveArea`, `DefaultScale`,
-  `BlackLevelRepeatDim`, and `OpcodeList3` are not interpreted; packed 12-bit uncompressed samples are
-  not supported (12-bit lossless JPEG is).
+  and `SamplesPerPixel` > 1 (LinearRaw) are rejected. `ActiveArea` sets the default crop and
+  `BlackLevelRepeatDim` is expanded, but `DefaultScale` is not interpreted. Packed 12-bit uncompressed
+  samples are not supported (12-bit lossless JPEG is). A non-identity `WarpRectilinear`, fisheye,
+  `TrimBounds` and `WarpRectilinear2` are skipped with a log entry rather than applied. Opcode values
+  are evaluated against the decoded samples, so for a file with a `LinearizationTable` OpcodeList1 runs
+  after the table expansion instead of before it.
 - A single-value `BlackLevel` is not expanded to a 2×2 pattern.
 - Only little-endian (`II`) TIFF files are accepted.
 - `AsShotWhiteXY` is not supported; `AsShotNeutral` is required.
