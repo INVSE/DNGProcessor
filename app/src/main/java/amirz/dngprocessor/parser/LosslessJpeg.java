@@ -400,8 +400,8 @@ final class LosslessJpeg {
     static int copyBlockSamples(char[] samples, byte[] out, int imageWidth, int blockX, int blockY,
                                 int blockWidth, int blockHeight, int visibleWidth,
                                 int visibleHeight, int samplesPerPixel) {
-        if (samplesPerPixel != 1) {
-            throw new ParseException("Multicomponent DNG blocks are not supported");
+        if (samplesPerPixel < 1) {
+            throw new ParseException("Invalid samples per pixel " + samplesPerPixel);
         }
         int tileRowSamples = blockWidth * samplesPerPixel;
         long blockSamples = (long) tileRowSamples * blockHeight;

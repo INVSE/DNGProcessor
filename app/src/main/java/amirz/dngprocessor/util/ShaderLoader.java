@@ -20,6 +20,7 @@ public class ShaderLoader {
             sInstance = new ShaderLoader(context.getApplicationContext().getResources());
 
             sInstance.mapImport("gamma", R.raw.import_gamma);
+            sInstance.mapImport("highlight", R.raw.import_highlight);
             sInstance.mapImport("gaussian", R.raw.import_gaussian);
             sInstance.mapImport("load3x3", R.raw.import_load3x3);
             sInstance.mapImport("load3x3v2", R.raw.import_load3x3v2);

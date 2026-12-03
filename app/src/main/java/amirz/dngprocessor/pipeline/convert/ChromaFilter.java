@@ -29,7 +29,13 @@ public class ChromaFilter extends Stage {
     protected void execute(StagePipeline.StageMap previousStages) {
         GLPrograms converter = getConverter();
 
-        Texture rgb = previousStages.getStage(ToIntermediate.class).getIntermediate();
+        Texture rgb;
+        if (getSensorParams().linearRaw) {
+            // LinearRaw already produced the three-channel sensor RGB texture.
+            rgb = previousStages.getStage(PreProcess.class).getIntermediate();
+        } else {
+            rgb = previousStages.getStage(ToIntermediate.class).getIntermediate();
+        }
         int w = rgb.getWidth();
         int h = rgb.getHeight();
 

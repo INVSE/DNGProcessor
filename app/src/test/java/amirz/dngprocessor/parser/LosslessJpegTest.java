@@ -262,6 +262,48 @@ public class LosslessJpegTest {
     }
 
     @Test
+    public void threeComponentBlocksAreWrittenInterleaved() {
+        int width = 3;
+        int height = 2;
+        int components = 3;
+        int[][] rows = randomRows(width, height, components, 16, 8201);
+        byte[] jpeg = encode(width, height, components, 16, 4, 0, 0, rows, false);
+        LosslessJpeg.Image image = LosslessJpeg.decode(jpeg, 0, jpeg.length);
+
+        byte[] out = new byte[width * height * components * 2];
+        int copied = LosslessJpeg.copyBlockSamples(image.samples, out, width,
+                0, 0, width, height, width, height, components);
+        assertEquals(width * height * components, copied);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                for (int c = 0; c < components; c++) {
+                    int i = ((y * width + x) * components + c) * 2;
+                    int value = (out[i] & 0xff) | ((out[i + 1] & 0xff) << 8);
+                    assertEquals("sample " + x + "," + y + "/" + c,
+                            rows[y][x * components + c], value);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void threeComponentBlockCropsPaddingPerSample() {
+        // A 4x1 block of RGB samples, of which only three pixels are visible.
+        char[] samples = new char[4 * 3];
+        for (int i = 0; i < samples.length; i++) {
+            samples[i] = (char) (i + 1);
+        }
+        byte[] out = new byte[3 * 3 * 2];
+        int copied = LosslessJpeg.copyBlockSamples(samples, out, 3,
+                0, 0, 4, 1, 3, 1, 3);
+        assertEquals(9, copied);
+        for (int i = 0; i < 9; i++) {
+            int value = (out[i * 2] & 0xff) | ((out[i * 2 + 1] & 0xff) << 8);
+            assertEquals(i + 1, value);
+        }
+    }
+
+    @Test
     public void appliesPointTransformWithoutOverflow() {
         int width = 9;
         int height = 4;
