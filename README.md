@@ -1,10 +1,10 @@
-# DNG Processor
+# DNG Processor 26
 
 [![Android CI](https://github.com/INVSE/DNGProcessor/actions/workflows/android.yml/badge.svg?branch=dev)](https://github.com/INVSE/DNGProcessor/actions/workflows/android.yml)
 [![License: LGPL-3.0](https://img.shields.io/badge/license-LGPL--3.0-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Android%207.0%2B-3ddc84.svg)
 
-DNG Processor is an Android app that converts DNG/RAW photos to JPEG on the GPU. It watches for new
+DNG Processor 26 is an Android app that converts DNG/RAW photos to JPEG on the GPU. It watches for new
 DNG files created by the camera app, renders them through an OpenGL ES 3.0 pipeline, and writes a
 quality-95 JPEG to a folder you choose (default `DCIM/Processed`). Processing is fully on-device:
 the app has no `INTERNET` permission and no analytics. The original RAW is kept by default, so a
@@ -23,9 +23,12 @@ around the tone curve were replaced, and output is written atomically. The colou
 ACR3 tone curve are still upstream's. Every change is listed under
 [Changes in this fork](#changes-in-this-fork).
 
-The fork is versioned `5-fork.1` (`versionCode` 6) and is distributed as source and CI-built debug
-APKs, not through an app store. Upstream's last tagged release is `v5` (2019), which is also the
-version F-Droid builds; see [Upstream and F-Droid](#upstream-and-f-droid).
+Versions are `<year>.<release>`: this build is `26.1` (`versionCode` 7), and the next release in 2026
+will be `26.2`. The launcher name is **DNG Processor 26**; the application ID stays
+`amirz.dngprocessor`, so the app still replaces an installed upstream build and keeps its settings.
+The project is distributed as source and CI-built debug APKs, not through an app store. Upstream's
+last tagged release is `v5` (2019), which is also the version F-Droid builds; see
+[Upstream and F-Droid](#upstream-and-f-droid).
 
 ## Features
 

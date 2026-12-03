@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DNG Processor</string>
+    <string name="app_name">DNG Processor 26</string>
 
     <string name="category_features">Возможности</string>
     <string name="pref_manual_select_title">Выбрать вручную</string>

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes are applied to the current fork line (`5-fork.x`). Older upstream builds are not
+Security fixes are applied to the current release line (`26.x`). Older upstream builds are not
 maintained here.
 
 ## Reporting a vulnerability

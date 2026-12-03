@@ -38,7 +38,7 @@ Run the JVM tests with `./gradlew testDebugUnitTest`. The dev-only TIFF/DNG chec
 Include:
 
 - Device model and Android version.
-- App version (`5-fork.1`, or the commit you built).
+- App version (`26.1`, or the commit you built).
 - Whether the file was picked manually or detected in the background.
 - The output of:
 
