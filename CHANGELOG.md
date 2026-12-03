@@ -28,6 +28,10 @@ All notable changes to this fork are documented here. The format follows
 - `util/AtomicFile` with JVM unit tests for successful writes, missing directories, writer failure, and
   rename collisions.
 - `docs/TESTING.md` with the JVM test commands and a repeatable device smoke-test procedure.
+- `tools/dng-check`, a dev-only Haskell checker for TIFF/DNG structure and metadata. It validates the
+  IFD graph, strip/tile layout, required tags, colour matrices, white balance, black levels, active
+  area, crop, and opcode lists, and flags valid DNG features the app parser does not support. Not
+  shipped in the APK.
 - Russian localization (`values-ru`) for the settings screen, notification, and transient error
   messages. User-visible text that was hardcoded in `NotifHandler` and `DngParseService` now comes from
   string resources with positional format arguments.
@@ -43,6 +47,8 @@ All notable changes to this fork are documented here. The format follows
   memory, and the disabled noise-reduction stages).
 - Preference keys, enum values, the default output path, and the donation URL are marked
   `translatable="false"` so localization cannot change persisted setting keys or functional values.
+- CI now runs the JVM unit tests and a separate `dng-check` job (GHC 9.4.7, synthetic fixtures) in
+  addition to the debug APK build.
 
 ## [5-fork.1] - 2026-12-02
 

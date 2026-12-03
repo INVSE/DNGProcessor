@@ -1,7 +1,8 @@
 # Testing
 
-Two layers are used: JVM unit tests for pure parsing/output code, and a manual device smoke test for
-the OpenGL pipeline. CI runs only the build; the unit tests are part of the normal Gradle test task.
+Three layers are used: JVM unit tests for pure parsing/output code, a standalone TIFF/DNG container
+checker, and a manual device smoke test for the OpenGL pipeline. CI builds the APK, runs the JVM unit
+tests, and builds and tests `dng-check` on every push to `dev` and every pull request.
 
 ## JVM unit tests
 
@@ -17,6 +18,41 @@ Covered:
   256x256 tile from a Pixel 4a `Compression = 7` DNG (see `THIRD_PARTY.md`).
 - `util/AtomicFileTest` — temporary-file write, replacement of an existing target, missing directory,
   writer failure, rename collision, and preservation of the previous output.
+
+## dng-check (dev only)
+
+`tools/dng-check/` contains a small Haskell program that validates the TIFF/DNG container against the
+specification. It is the independent oracle for parser work: the app's own reader cannot be used to
+decide whether a file is malformed. It does not decode pixels and is **not shipped in the APK**; the
+app keeps its offline, dependency-free runtime.
+
+It checks byte order, the IFD graph, entry types and offsets, truncated files, strip/tile layout,
+compression codes, required DNG tags, colour-matrix/white-balance presence, CFA and black-level rules,
+active area and crop ranges, and opcode lists (always big-endian, even in a little-endian TIFF). The
+`APP-*` codes flag valid DNG features the app parser does not handle, such as packed 12-bit samples or
+non-LJPEG tiles.
+
+Build and test with Docker, so no host GHC is required:
+
+```bash
+cd tools/dng-check
+make build    # or the docker run from the tool's README
+make test
+```
+
+Usage:
+
+```bash
+./dng-check photo.dng                 # human-readable report
+./dng-check --json photo.dng          # one JSON object per file
+./dng-check --summary photo.dng       # canonical tag dump, for diffing
+./dng-check --strict photos/*.dng     # warnings make the exit code 1
+```
+
+Exit codes are `0` clean, `1` warnings under `--strict`, and `2` structural errors or an unreadable
+file. The fixture suite (`test/gen_fixtures.py` plus `test/run-tests.sh`) writes synthetic little- and
+big-endian DNGs and asserts both exit codes and issue codes. See `tools/dng-check/README.md` for the
+full check list and limits.
 
 ## Device smoke test
 
