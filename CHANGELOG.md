@@ -1,10 +1,12 @@
 # Changelog
 
 All notable changes to this fork are documented here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versions are `<year>.<release>`
-(`26.1`, `26.2`, …) with a monotonically increasing `versionCode`.
+[Keep a Changelog](https://keepachangelog.com/en/1.0.0/). Versions are `26 v<MMDD>` with a
+date-based, monotonically increasing `versionCode` (`YYMMDD`).
 
 ## [Unreleased]
+
+## [26 v1203] - 2026-12-03
 
 ### Fixed
 

@@ -6,8 +6,8 @@ android {
         applicationId "amirz.dngprocessor"
         minSdkVersion 24
         targetSdkVersion 28
-        versionCode 7
-        versionName "26.1"
+        versionCode 261203
+        versionName "26 v1203"
         testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
