@@ -10,6 +10,8 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 
 - A rejected DNG now reports why: parser failures use a dedicated toast instead of the generic
   "Could not load", and LinearRaw files say that the renderer is CFA only.
+- Fresh installs now default to Natural with noise reduction and the forward matrix on; local
+  contrast, the gain map and film emulation stay off.
 
 ### Fixed
 

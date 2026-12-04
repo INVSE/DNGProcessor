@@ -120,7 +120,8 @@ Output folder, EXIF-affecting options and **Delete original** live in the overfl
 **Delete original** asks for confirmation first.
 
 Fresh installs start with background processing, the `_DNGP` suffix and durable writes on; **Delete
-original** off; Natural mode, noise reduction on and local contrast off.
+original** off; Natural mode, noise reduction and the forward matrix on; local contrast, the gain map
+and film emulation off.
 
 ## DNG support
 

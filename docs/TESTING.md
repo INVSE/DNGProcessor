@@ -122,8 +122,8 @@ Use a hardware-accelerated emulator or a physical device. The preview thread log
 the `PreviewSession` tag.
 
 On a clean install, Settings should show background processing on, **Delete original** off, the
-`_DNGP` suffix on and durable writes on; the darkroom should show Natural, noise reduction on and
-local contrast off.
+`_DNGP` suffix on, durable writes on, the forward matrix on and the gain map off; the darkroom should
+show Natural, noise reduction on and local contrast off.
 
 1. Install and open a DNG:
 
