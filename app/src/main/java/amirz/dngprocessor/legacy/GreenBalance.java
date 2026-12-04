@@ -61,7 +61,8 @@ public final class GreenBalance {
      */
     public static Map analyze(byte[] raw, int width, int height, byte[] cfa,
                               int[] black, int whiteLevel) {
-        if (raw == null || width < 4 || height < 4 || cfa == null || cfa.length < 4) {
+        if (raw == null || width < 4 || height < 4 || cfa == null || cfa.length < 4
+                || raw.length < (long) width * height * 2) {
             return null;
         }
 
