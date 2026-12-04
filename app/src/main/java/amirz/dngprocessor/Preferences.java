@@ -130,6 +130,12 @@ public class Preferences extends GlobalPreferences {
             new BooleanRef(R.string.pref_nr_enhanced,
                     R.bool.pref_nr_enhanced_default);
 
+    public final FloatRef nrKc =
+            new FloatRef(R.string.pref_nr_kc, R.integer.pref_nr_kc_default);
+
+    public final FloatRef nrKy =
+            new FloatRef(R.string.pref_nr_ky, R.integer.pref_nr_ky_default);
+
     public final BooleanRef lce =
             new BooleanRef(R.string.pref_lce,
                     R.bool.pref_lce_default);
@@ -328,6 +334,8 @@ public class Preferences extends GlobalPreferences {
         settings.satLimit = pref.saturationLimit.get();
         settings.denoiseFactor = pref.noiseReduce.get() ? 100 : 0;
         settings.nrMode = pref.nrEnhanced.get() ? 1 : 0;
+        settings.nrKc = pref.nrKc.get();
+        settings.nrKy = pref.nrKy.get();
         settings.wheelHue[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowHue.get();
         settings.wheelSat[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowSat.get();
         settings.wheelLum[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowLum.get();

@@ -52,6 +52,8 @@
     <string name="pref_save_path_default" translatable="false">DCIM/Processed</string>
 
     <item name="pref_saturation_default" type="integer" format="float">1</item>
+    <item name="pref_nr_kc_default" type="integer" format="float">2.5</item>
+    <item name="pref_nr_ky_default" type="integer" format="float">1.25</item>
     <item name="pref_saturation_limit_default" type="integer" format="float">0.95</item>
 
     <bool name="pref_noise_reduce_default">true</bool>

@@ -11,7 +11,7 @@ public class ProcessParams {
      */
     public int nrMode;
     /** Soft-weight widths in sigma units for the enhanced NR. */
-    public float nrKc = 1.75f;
+    public float nrKc = 2.5f;
     public float nrKy = 1.25f;
     public float[] saturationMap;
     public float satLimit;

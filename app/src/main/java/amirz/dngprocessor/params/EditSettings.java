@@ -24,7 +24,7 @@ public final class EditSettings {
     public int denoiseFactor = 100;
     /** 0 = v5 denoiser, 1 = experimental enhanced NR. */
     public int nrMode;
-    public float nrKc = 1.75f;
+    public float nrKc = 2.5f;
     public float nrKy = 1.25f;
     public final float[] wheelHue = new float[WHEEL_COUNT];
     public final float[] wheelSat = new float[WHEEL_COUNT];
