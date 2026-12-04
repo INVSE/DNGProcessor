@@ -65,6 +65,7 @@
     <string name="notification_processing">Processing %1$s</string>
     <string name="msg_delete_failed">Could not delete %1$s</string>
     <string name="msg_missing_metadata">Missing metadata in %1$s: %2$s</string>
+    <string name="msg_parse_failed">Could not parse %1$s: %2$s</string>
     <string name="msg_load_failed">Could not load %1$s</string>
 
     <!-- Darkroom -->
@@ -95,6 +96,7 @@
     <string name="action_fit">Fit</string>
     <string name="action_one_to_one_desc">Show pixels at 1:1</string>
     <string name="action_fit_desc">Fit the image to the screen</string>
+    <string name="menu_more">More</string>
 
     <string name="section_look">Looks</string>
     <string name="section_base">Base</string>
@@ -178,4 +180,5 @@
 
     <string name="about_title">About</string>
     <string name="about_body">DNG Processor converts RAW photos to JPEG on this phone. Nothing is uploaded anywhere; the app has no internet permission.\n\nIt can watch for new DNG files and convert them in the background with the look you set here, or you can open one file and process it manually. The default preview is the image your phone already shows for the DNG; the edited preview uses the app\'s own conversion.\n\nOnly standard Bayer DNG files are supported. Other RAW formats are skipped with an error.</string>
+    <string name="err_linearraw_unsupported">LinearRaw DNGs are not supported (v5 CFA renderer only)</string>
 </resources>

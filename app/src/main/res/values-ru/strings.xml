@@ -65,6 +65,7 @@
     <string name="notification_processing">Обработка %1$s</string>
     <string name="msg_delete_failed">Не удалось удалить %1$s</string>
     <string name="msg_missing_metadata">В файле %1$s не хватает метаданных: %2$s</string>
+    <string name="msg_parse_failed">Не удалось разобрать %1$s: %2$s</string>
     <string name="msg_load_failed">Не удалось загрузить %1$s</string>
 
     <!-- Darkroom -->
@@ -95,6 +96,7 @@
     <string name="action_fit">Вписать</string>
     <string name="action_one_to_one_desc">Показать пиксели 1:1</string>
     <string name="action_fit_desc">Вписать изображение в экран</string>
+    <string name="menu_more">Ещё</string>
 
     <string name="section_look">Пресеты</string>
     <string name="section_base">База</string>
@@ -178,4 +180,5 @@
 
     <string name="about_title">О приложении</string>
     <string name="about_body">DNG Processor конвертирует RAW в JPEG прямо на телефоне. Ничего никуда не отправляется: у приложения нет доступа в интернет.\n\nОно может следить за новыми DNG и обрабатывать их в фоне с той обработкой, которую вы здесь настроили, либо можно открыть один файл и обработать его вручную. Оригинал в сравнении — это то, как DNG уже показывает телефон; обработка — это конвертация приложения.\n\nПоддерживаются только стандартные Bayer DNG. Остальные RAW-форматы пропускаются с ошибкой.</string>
+    <string name="err_linearraw_unsupported">LinearRaw DNG не поддерживается (рендерер только CFA)</string>
 </resources>
