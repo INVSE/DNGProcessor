@@ -126,6 +126,10 @@ public class Preferences extends GlobalPreferences {
             new BooleanRef(R.string.pref_noise_reduce,
                     R.bool.pref_noise_reduce_default);
 
+    public final BooleanRef greenBalance =
+            new BooleanRef(R.string.pref_green_balance,
+                    R.bool.pref_green_balance_default);
+
     public final BooleanRef lce =
             new BooleanRef(R.string.pref_lce,
                     R.bool.pref_lce_default);
@@ -323,6 +327,7 @@ public class Preferences extends GlobalPreferences {
         settings.saturationMap[7] = pref.saturationMagenta.get();
         settings.satLimit = pref.saturationLimit.get();
         settings.denoiseFactor = pref.noiseReduce.get() ? 100 : 0;
+        settings.greenBalance = pref.greenBalance.get();
         settings.wheelHue[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowHue.get();
         settings.wheelSat[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowSat.get();
         settings.wheelLum[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowLum.get();

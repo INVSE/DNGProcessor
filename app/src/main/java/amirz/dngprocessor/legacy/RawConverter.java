@@ -265,6 +265,20 @@ public class RawConverter implements AutoCloseable {
         square.setGainMap(sensor.gainMap, sensor.gainMapSize);
         square.setBlackWhiteLevel(sensor.blackLevelPattern, sensor.whiteLevel);
         square.sensorPreProcess(sensor.hotPixels, sensor.hotPixelsSize);
+
+        GreenBalance.Map greenBalance = null;
+        if (process.greenBalance) {
+            long started = System.nanoTime();
+            greenBalance = GreenBalance.analyze(rawImageInput, sensor.inputWidth,
+                    sensor.inputHeight, sensor.cfaVal, sensor.blackLevelPattern,
+                    sensor.whiteLevel);
+            if (greenBalance != null) {
+                Log.d(TAG, "Green balance median G1/G2: " + greenBalance.medianRatio
+                        + " map " + greenBalance.width + "x" + greenBalance.height
+                        + " in " + ((System.nanoTime() - started) / 1_000_000) + " ms");
+            }
+        }
+        square.setGreenBalance(greenBalance);
         square.greenDemosaic();
 
         square.prepareToIntermediate();

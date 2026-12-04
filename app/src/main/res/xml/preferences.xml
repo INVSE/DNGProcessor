@@ -59,6 +59,12 @@
             android:defaultValue="@bool/pref_noise_reduce_default" />
 
         <SwitchPreference
+            android:key="@string/pref_green_balance"
+            android:title="@string/pref_green_balance_title"
+            android:summary="@string/pref_green_balance_desc"
+            android:defaultValue="@bool/pref_green_balance_default" />
+
+        <SwitchPreference
             android:key="@string/pref_forward_matrix"
             android:title="@string/pref_forward_matrix_title"
             android:summary="@string/pref_forward_matrix_desc"

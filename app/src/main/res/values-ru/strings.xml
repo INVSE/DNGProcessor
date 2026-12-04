@@ -40,6 +40,8 @@
     <string name="post_processing_boosted">Усиленный</string>
     <string name="pref_noise_reduce_title">Шумоподавление</string>
     <string name="pref_noise_reduce_desc">Устраняет цветовые артефакты</string>
+    <string name="pref_green_balance_title">Баланс зелёных G1/G2</string>
+    <string name="pref_green_balance_desc">Выравнивает чувствительность двух зелёных до демозаики. Эксперимент; меняет эталонный вывод.</string>
     <string name="pref_lce_title">Локальный контраст</string>
     <string name="pref_lce_desc">Подчёркивает детали, делает изображение контрастнее</string>
     <string name="pref_forward_matrix_title">Прямая матрица</string>

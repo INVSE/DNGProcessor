@@ -35,6 +35,7 @@ public class GLProgram extends GLProgramBase {
     private final int[] fbo = new int[1];
     private int inWidth, inHeight, cfaPattern;
     private GLTex mSensorUI, mGainMap, mSensor, mSensorG, mIntermediate, mBlurred;
+    private GLTex mGreenBalance;
     private GLTex mHistTex, mSaturationTex;
     private boolean mOutputTexturesReady;
     private float[] sigma;
@@ -119,6 +120,14 @@ public class GLProgram extends GLProgramBase {
         seti("rawWidth", inWidth);
         seti("rawHeight", inHeight);
 
+        if (mGreenBalance != null) {
+            mGreenBalance.bind(GL_TEXTURE5);
+            seti("greenBalance", 5);
+            seti("greenBalanceEnabled", 1);
+        } else {
+            seti("greenBalanceEnabled", 0);
+        }
+
         mSensorG = new GLTex(inWidth, inHeight, 1, GLTex.Format.Float16, null);
 
         // Load old texture
@@ -129,6 +138,24 @@ public class GLProgram extends GLProgramBase {
 
         seti("cfaPattern", cfaPattern);
         drawBlocks(inWidth, inHeight);
+
+        if (mGreenBalance != null) {
+            mGreenBalance.delete();
+            mGreenBalance = null;
+        }
+    }
+
+    /**
+     * Uploads the low-resolution G1/G2 ratio map used by the green demosaic.
+     * The texture is consumed and deleted by {@link #greenDemosaic()}.
+     */
+    public void setGreenBalance(GreenBalance.Map map) {
+        if (map == null) {
+            mGreenBalance = null;
+            return;
+        }
+        mGreenBalance = new GLTex(map.width, map.height, 1, GLTex.Format.Float16,
+                FloatBuffer.wrap(map.ratios), GL_LINEAR, GL_CLAMP_TO_EDGE);
     }
 
     public void prepareToIntermediate() {

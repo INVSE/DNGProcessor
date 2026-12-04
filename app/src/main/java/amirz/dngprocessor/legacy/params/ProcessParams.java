@@ -5,6 +5,8 @@ public class ProcessParams {
     public float histFactor;
 
     public int denoiseFactor;
+    /** Equalize the two green sites before demosaic; experimental. */
+    public boolean greenBalance;
     public float[] saturationMap;
     public float satLimit;
     public boolean lce;

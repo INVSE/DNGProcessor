@@ -3,20 +3,49 @@
 precision mediump float;
 
 uniform sampler2D rawBuffer;
+uniform sampler2D greenBalance;
 uniform int rawWidth;
 uniform int rawHeight;
 
 // Sensor and picture variables
 uniform int cfaPattern; // The Color Filter Arrangement pattern used
+uniform int greenBalanceEnabled;
 
 // Out
 out float intermediate;
 
+bool isGreen(int x, int y) {
+    // GRBG and GBRG put both greens on the same parity relation; RGGB and
+    // BGGR put them on opposite parity. The values match CFAPattern.
+    if (cfaPattern == 1 || cfaPattern == 2) {
+        return ((x & 1) == (y & 1));
+    }
+    return ((x & 1) != (y & 1));
+}
+
+bool isFirstGreen(int x, int y) {
+    if (cfaPattern == 1 || cfaPattern == 2) {
+        return (x & 1) == 0 && (y & 1) == 0;
+    }
+    return (x & 1) == 1 && (y & 1) == 0;
+}
+
 float[25] load5x5(int x, int y) {
     float outputArray[25];
+    float ratio = 1.f;
+    if (greenBalanceEnabled == 1) {
+        vec2 uv = (vec2(float(x), float(y)) + 0.5f)
+                / vec2(float(rawWidth), float(rawHeight));
+        ratio = texture(greenBalance, uv).x;
+    }
     for (int i = 0; i < 25; i++) {
-        ivec2 pos = ivec2(x + (i % 5) - 2, y + (i / 5) - 2);
-        outputArray[i] = texelFetch(rawBuffer, pos, 0).x;
+        int sx = x + (i % 5) - 2;
+        int sy = y + (i / 5) - 2;
+        float value = texelFetch(rawBuffer, ivec2(sx, sy), 0).x;
+        if (greenBalanceEnabled == 1 && isGreen(sx, sy)) {
+            value *= isFirstGreen(sx, sy) ? inversesqrt(ratio) : sqrt(ratio);
+        }
+        outputArray[i] = value;
     }
     return outputArray;
 }
