@@ -1,12 +1,16 @@
 package amirz.dngprocessor.legacy.params;
 
+import amirz.dngprocessor.legacy.GreenBalance;
+
 public class ProcessParams {
     public float sharpenFactor;
     public float histFactor;
 
     public int denoiseFactor;
-    /** Equalize the two green sites before demosaic; experimental. */
-    public boolean greenBalance;
+    /** G1/G2 balance: {@link GreenBalance#MODE_AUTO}, OFF or ON. */
+    public int greenBalanceMode = GreenBalance.MODE_AUTO;
+    /** Resample with the separable tent; false keeps the legacy point path. */
+    public boolean resizeFiltered = true;
     public float[] saturationMap;
     public float satLimit;
     public boolean lce;

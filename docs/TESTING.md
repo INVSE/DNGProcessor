@@ -29,14 +29,15 @@ Covered:
 - `parser/RawLevelsTest` — `BlackLevel` expansion for `BlackLevelRepeatDim`, crop resolution, and the
   `AsShotWhiteXY` neutral.
 - `params/ProcessParamsTest` — neutral defaults and the film-profile ids shared with the shader.
-- `legacy/GreenBalanceTest` — GBRG and RGGB ratio detection, a balanced sensor returning no map,
-  and rejection of a non-Bayer CFA.
+- `legacy/GreenBalanceTest` — the `pxType` table for all four Bayer layouts, GBRG/RGGB imbalance
+  detection with the expected `d` map, a balanced sensor returning `SMALL`, rejection of a
+  non-Bayer CFA and of texture-only frames, and forced mode on a sub-threshold imbalance.
 - `parser/LosslessJpegTest` — SOF3 lossless JPEG decoding: 8/12/16-bit samples, predictors 1–7, byte
   stuffing, point transforms, restart markers inside rows and on row boundaries, interleaved
   multi-component scans, `SSSS = 16`, 12-bit edge values, truncated/invalid streams. Includes a real
   256x256 tile from a Pixel 4a `Compression = 7` DNG (see `THIRD_PARTY.md`).
 
-`./gradlew testDebugUnitTest` currently runs 115 tests.
+`./gradlew testDebugUnitTest` currently runs 118 tests.
 
 ## Device instrumentation tests
 

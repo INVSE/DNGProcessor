@@ -17,6 +17,7 @@ import android.text.TextUtils;
 import amirz.dngprocessor.params.Base;
 import amirz.dngprocessor.params.EditSettings;
 import amirz.dngprocessor.params.Punch;
+import amirz.dngprocessor.legacy.GreenBalance;
 import amirz.dngprocessor.scheduler.DngParseService;
 import amirz.dngprocessor.util.LocaleHelper;
 import amirz.dngprocessor.util.NotifHandler;
@@ -126,9 +127,13 @@ public class Preferences extends GlobalPreferences {
             new BooleanRef(R.string.pref_noise_reduce,
                     R.bool.pref_noise_reduce_default);
 
-    public final BooleanRef greenBalance =
-            new BooleanRef(R.string.pref_green_balance,
-                    R.bool.pref_green_balance_default);
+    public final StringRef greenBalanceMode =
+            new StringRef(R.string.pref_green_balance_mode,
+                    R.string.pref_green_balance_mode_default);
+
+    public final StringRef resizeMode =
+            new StringRef(R.string.pref_resize_mode,
+                    R.string.pref_resize_mode_default);
 
     public final BooleanRef lce =
             new BooleanRef(R.string.pref_lce,
@@ -327,7 +332,8 @@ public class Preferences extends GlobalPreferences {
         settings.saturationMap[7] = pref.saturationMagenta.get();
         settings.satLimit = pref.saturationLimit.get();
         settings.denoiseFactor = pref.noiseReduce.get() ? 100 : 0;
-        settings.greenBalance = pref.greenBalance.get();
+        settings.greenBalanceMode = greenBalanceMode(pref.greenBalanceMode.get());
+        settings.resizeFiltered = !"legacy".equals(pref.resizeMode.get());
         settings.wheelHue[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowHue.get();
         settings.wheelSat[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowSat.get();
         settings.wheelLum[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowLum.get();
@@ -338,6 +344,16 @@ public class Preferences extends GlobalPreferences {
         settings.wheelSat[EditSettings.WHEEL_HIGHLIGHTS] = pref.wheelHighSat.get();
         settings.wheelLum[EditSettings.WHEEL_HIGHLIGHTS] = pref.wheelHighLum.get();
         return settings;
+    }
+
+    private static int greenBalanceMode(String value) {
+        if ("off".equals(value)) {
+            return GreenBalance.MODE_OFF;
+        }
+        if ("on".equals(value)) {
+            return GreenBalance.MODE_ON;
+        }
+        return GreenBalance.MODE_AUTO;
     }
 
     private static int readBase(Preferences pref) {

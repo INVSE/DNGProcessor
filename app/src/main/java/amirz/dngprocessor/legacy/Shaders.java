@@ -24,6 +24,7 @@ public class Shaders {
     public static String FS_ANALYSIS;
     public static String FS_BLUR;
     public static String FS_OUTPUT;
+    public static String FS_RESAMPLE;
 
     public static void load(Context context) {
         Resources res = context.getResources();
@@ -36,6 +37,7 @@ public class Shaders {
         FS_ANALYSIS = readRaw(res, R.raw.legacy_stage2_1_fs);
         FS_BLUR = readRaw(res, R.raw.legacy_stage2_2_fs);
         FS_OUTPUT = readRaw(res, R.raw.legacy_stage3_1_fs);
+        FS_RESAMPLE = readRaw(res, R.raw.legacy_resample_fs);
 
         // The legacy shader loader has no general import map. Expand the one
         // include used by the output shader: the shared film-emulation code.

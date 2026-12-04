@@ -3,299 +3,355 @@ package amirz.dngprocessor.legacy;
 import java.util.Arrays;
 
 /**
- * Estimates and stores the per-position G1/G2 sensitivity ratio of a Bayer
- * sensor before demosaic.
+ * Estimates the G1/G2 sensitivity imbalance of a Bayer sensor and builds the
+ * low-resolution correction map consumed by stage 1.
  *
- * <p>On some sensors the two green sites do not have the same response. The
- * difference is smooth across the frame (lens shading and pixel geometry), so
- * a single global multiplier is wrong; a small low-resolution map is enough.
- * The map stores {@code G1 / G2}; the shader applies {@code 1/sqrt(r)} to G1
- * and {@code sqrt(r)} to G2, which keeps the mean green level unchanged.</p>
+ * <p>On some sensors the two green sites do not respond equally. The ratio is
+ * smooth across the frame (lens shading, pixel geometry), so a 32x24 map is
+ * enough. For every Gr site the four diagonal Gb sites are averaged; only
+ * locally flat patches are accumulated, with the flatness threshold derived
+ * from the sensor noise model instead of a fixed percentage. The map stores
+ * {@code d = (a - 1) * 16}, where {@code a = r^(-0.5 * strength)} and
+ * {@code r = Gr / Gb}; the shader multiplies Gr by {@code a} and divides Gb by
+ * {@code a}, preserving the mean green level.</p>
  *
- * <p>The estimator only looks at locally flat patches. A tile without enough
- * flat samples borrows from its neighbours; the final map is smoothed. Images
- * whose median imbalance is below one percent return {@code null}, so a
- * balanced sensor keeps the untouched v5 output.</p>
+ * <p>The estimator is per file: a balanced sensor returns {@code apply=false}
+ * and the untouched v5 path. Non-Bayer layouts are rejected.</p>
  */
 public final class GreenBalance {
-    public static final int TILE_WIDTH = 32;
-    public static final int TILE_HEIGHT = 24;
+    /** Auto: apply only when the file shows a real imbalance. */
+    public static final int MODE_AUTO = 0;
+    /** Off: keep the untouched v5 path. */
+    public static final int MODE_OFF = 1;
+    /** On: force full strength, skipping the decision thresholds. */
+    public static final int MODE_ON = 2;
 
-    private static final int HIST_BINS = 128;
-    private static final float HIST_MIN = 0.80f;
-    private static final float HIST_MAX = 1.20f;
-    private static final int MIN_FLAT_SAMPLES = 8;
-    private static final float MAX_LOCAL_RANGE = 0.06f;
-    private static final float MAX_CORRECTION = 0.15f;
-    private static final float APPLY_THRESHOLD = 0.01f;
-    private static final int FILL_PASSES = 16;
-    private static final int SMOOTH_PASSES = 2;
+    /** Tiles across the frame. */
+    public static final int GW = 32;
+    /** Tiles down the frame. */
+    public static final int GH = 24;
+    public static final int TILE_COUNT = GW * GH;
 
-    /** A low-resolution map of G1/G2 ratios, row-major. */
-    public static final class Map {
-        public final int width;
-        public final int height;
-        public final float[] ratios;
-        public final float medianRatio;
+    /** Reason codes, also written to the log. */
+    public static final int OK = 0;
+    public static final int NOT_BAYER = 1;
+    public static final int FEW_FLAT = 2;
+    public static final int SMALL = 3;
+    public static final int IMPLAUSIBLE = 4;
+    public static final int NOISY = 5;
+    public static final int GAIN_MAP = 6;
 
-        Map(int width, int height, float[] ratios, float medianRatio) {
-            this.width = width;
-            this.height = height;
-            this.ratios = ratios;
-            this.medianRatio = medianRatio;
-        }
-    }
+    /** Signal range considered usable, in normalized units. */
+    private static final float LO = 0.04f;
+    private static final float HI = 0.85f;
+    /** Minimum flat samples for a tile to be trusted. */
+    private static final int MIN_SAMPLES = 24;
+    /** Minimum share of valid tiles for an estimate. */
+    private static final float MIN_COVERAGE = 0.15f;
+    /** Decision thresholds on the median |ln(Gr/Gb)|. */
+    private static final float SMALL_IMBALANCE = 0.004f;
+    private static final float MAX_IMBALANCE = 0.15f;
+    private static final float SPLIT_LIMIT = 0.01f;
+    /** Smooth onset of the correction. */
+    private static final float STRENGTH_FROM = 0.004f;
+    private static final float STRENGTH_TO = 0.012f;
+    /** Map value clamp in ln space. */
+    private static final float MAP_CLAMP = 0.14f;
+    /** d = (a - 1) * 16 keeps precision near zero in a half float. */
+    private static final float MAP_SCALE = 16f;
+    /** Fallback noise model when NoiseProfile is missing. */
+    private static final float FALLBACK_SLOPE = 3e-4f;
+    private static final float FALLBACK_OFFSET = 2e-5f;
 
     private GreenBalance() {
     }
 
+    /** A per-file estimation result. */
+    public static final class Result {
+        public final boolean apply;
+        public final float strength;
+        /** Row-major GW*GH map of d = (a - 1) * 16, or null when not applied. */
+        public final float[] map;
+        public final float imbalance;
+        public final float coverage;
+        public final int reason;
+
+        Result(boolean apply, float strength, float[] map,
+               float imbalance, float coverage, int reason) {
+            this.apply = apply;
+            this.strength = strength;
+            this.map = map;
+            this.imbalance = imbalance;
+            this.coverage = coverage;
+            this.reason = reason;
+        }
+    }
+
     /**
-     * @param raw       little-endian 16-bit CFA samples
-     * @param width     raw image width
-     * @param height    raw image height
-     * @param cfa       four CFA values in TIFF order (0=R, 1=G, 2=B)
-     * @param black     four black levels in the same order, or null
-     * @param whiteLevel sensor white level, used to ignore clipped samples
-     * @return a ratio map, or null when the sensor is balanced or the CFA is
-     *         not a supported Bayer layout
+     * Pixel type for a Bayer layout: 0 = R centre, 1 = Gr (green with red
+     * horizontally), 2 = Gb, 3 = B centre, -1 when the layout is not Bayer.
+     *
+     * <p>This is the same table as {@code demosaic()} in stage 1.3; keep them
+     * in sync so the phase used for the estimate matches the render.</p>
      */
-    public static Map analyze(byte[] raw, int width, int height, byte[] cfa,
-                              int[] black, int whiteLevel) {
-        if (raw == null || width < 4 || height < 4 || cfa == null || cfa.length < 4
+    public static int pxType(int x, int y, int cfaPattern) {
+        if (cfaPattern < 0 || cfaPattern > 3) {
+            return -1;
+        }
+        int index = (x & 1) | ((y & 1) << 1) | (cfaPattern << 2);
+        switch (index) {
+            case 0: case 5: case 10: case 15: return 0;
+            case 1: case 4: case 11: case 14: return 1;
+            case 2: case 7: case 8: case 13: return 2;
+            case 3: case 6: case 9: case 12: return 3;
+            default: return -1;
+        }
+    }
+
+    /**
+     * @param raw        little-endian 16-bit CFA samples
+     * @param width      raw array width
+     * @param height     raw array height
+     * @param cfaPattern 0=RGGB, 1=GRBG, 2=GBRG, 3=BGGR
+     * @param black4     black level by pixel parity ((y&amp;1)&lt;&lt;1 | (x&amp;1)), or null
+     * @param whiteLevel sensor white level
+     * @param noiseS     NoiseProfile slope for green, 0 when the tag is absent
+     * @param noiseO     NoiseProfile offset for green, 0 when the tag is absent
+     * @param force      skip the decision thresholds (debug "On" mode)
+     */
+    public static Result estimate(byte[] raw, int width, int height, int cfaPattern,
+                                  int[] black4, int whiteLevel,
+                                  float noiseS, float noiseO, boolean force) {
+        if (raw == null || width < 5 || height < 5
                 || raw.length < (long) width * height * 2) {
-            return null;
+            return reject(NOT_BAYER);
+        }
+        if (whiteLevel <= 1) {
+            return reject(NOT_BAYER);
         }
 
-        // Two greens on the same diagonal: GRBG/GBRG. Otherwise RGGB/BGGR.
-        boolean greenEvenEven = cfa[0] == 1 && cfa[3] == 1;
-        boolean greenOddEven = cfa[1] == 1 && cfa[2] == 1;
-        if (greenEvenEven == greenOddEven) {
-            return null;
-        }
-
-        int tilesX = (width + TILE_WIDTH - 1) / TILE_WIDTH;
-        int tilesY = (height + TILE_HEIGHT - 1) / TILE_HEIGHT;
-        int tileCount = tilesX * tilesY;
-        if (tileCount <= 0) {
-            return null;
-        }
-
-        short[] flatHist = new short[tileCount * HIST_BINS];
-        short[] allHist = new short[tileCount * HIST_BINS];
-        int[] flatCount = new int[tileCount];
-
-        int xStart = greenEvenEven ? 2 : 1;
-        // A 32x24 tile still gets 48 samples with this stride; the map is
-        // smoothed afterwards, so a quarter of the green sites is plenty and
-        // keeps the one-off analysis well below the render time.
-        for (int y = 2; y < height - 1; y += 4) {
-            for (int x = xStart; x < width - 1; x += 4) {
-                int g1 = sample(raw, width, x, y) - blackAt(black, x, y);
-                int g2a = sample(raw, width, x - 1, y - 1) - blackAt(black, x - 1, y - 1);
-                int g2b = sample(raw, width, x + 1, y - 1) - blackAt(black, x + 1, y - 1);
-                int g2c = sample(raw, width, x - 1, y + 1) - blackAt(black, x - 1, y + 1);
-                int g2d = sample(raw, width, x + 1, y + 1) - blackAt(black, x + 1, y + 1);
-                if (g1 <= 0 || g2a <= 0 || g2b <= 0 || g2c <= 0 || g2d <= 0) {
-                    continue;
-                }
-                if (whiteLevel > 0 && (g1 >= whiteLevel - 2 || g2a >= whiteLevel - 2
-                        || g2b >= whiteLevel - 2 || g2c >= whiteLevel - 2
-                        || g2d >= whiteLevel - 2)) {
-                    continue;
-                }
-                int sum = g2a + g2b + g2c + g2d;
-                float ratio = (4f * g1) / sum;
-                if (ratio < HIST_MIN || ratio >= HIST_MAX) {
-                    continue;
-                }
-                int tile = (y / TILE_HEIGHT) * tilesX + (x / TILE_WIDTH);
-                int bin = (int) ((ratio - HIST_MIN) * (HIST_BINS / (HIST_MAX - HIST_MIN)));
-                if (bin < 0) bin = 0;
-                if (bin >= HIST_BINS) bin = HIST_BINS - 1;
-                add(allHist, tile * HIST_BINS + bin);
-
-                // Flatness is a property of the scene, not of the G1/G2
-                // difference: judge it from the four second-green samples.
-                int min = Math.min(Math.min(g2a, g2b), Math.min(g2c, g2d));
-                int max = Math.max(Math.max(g2a, g2b), Math.max(g2c, g2d));
-                int mean = sum / 4;
-                if (max - min <= MAX_LOCAL_RANGE * Math.max(1, mean) + 2) {
-                    add(flatHist, tile * HIST_BINS + bin);
-                    flatCount[tile]++;
+        int grX = -1;
+        int grY = -1;
+        boolean hasGb = false;
+        for (int py = 0; py < 2; py++) {
+            for (int px = 0; px < 2; px++) {
+                int type = pxType(px, py, cfaPattern);
+                if (type == 1) {
+                    grX = px;
+                    grY = py;
+                } else if (type == 2) {
+                    hasGb = true;
                 }
             }
         }
+        if (grX < 0 || !hasGb) {
+            return reject(NOT_BAYER);
+        }
 
-        float[] ratios = new float[tileCount];
-        boolean[] valid = new boolean[tileCount];
-        int validCount = 0;
-        for (int tile = 0; tile < tileCount; tile++) {
-            boolean useFlat = flatCount[tile] >= MIN_FLAT_SAMPLES;
-            float ratio = median(useFlat ? flatHist : allHist, tile);
-            if (!Float.isNaN(ratio)) {
-                ratios[tile] = clamp(ratio, 1f - MAX_CORRECTION, 1f + MAX_CORRECTION);
-                valid[tile] = true;
-                validCount++;
+        double[][] sumGr = new double[2][TILE_COUNT];
+        double[][] sumGb = new double[2][TILE_COUNT];
+        int[][] count = new int[2][TILE_COUNT];
+
+        for (int y = 2 + grY; y < height - 2; y += 4) {
+            for (int x = 2 + grX; x < width - 2; x += 4) {
+                float gr = norm(raw, width, x, y, black4, whiteLevel);
+                if (gr < LO || gr > HI) {
+                    continue;
+                }
+                float d0 = norm(raw, width, x - 1, y - 1, black4, whiteLevel);
+                float d1 = norm(raw, width, x + 1, y - 1, black4, whiteLevel);
+                float d2 = norm(raw, width, x - 1, y + 1, black4, whiteLevel);
+                float d3 = norm(raw, width, x + 1, y + 1, black4, whiteLevel);
+                float m = 0.25f * (d0 + d1 + d2 + d3);
+                if (m < LO || m > HI) {
+                    continue;
+                }
+
+                float max = Math.max(Math.max(d0, d1), Math.max(d2, d3));
+                float min = Math.min(Math.min(d0, d1), Math.min(d2, d3));
+                float sigma = (float) Math.sqrt(Math.max(noiseVar(m, noiseS, noiseO), 1e-8f));
+                if (max - min > 5f * sigma) {
+                    continue; // edge or texture
+                }
+                if (Math.abs(d0 + d3 - d1 - d2) * 0.5f > 3f * sigma) {
+                    continue; // directional gradient
+                }
+
+                int tile = (y * GH / height) * GW + (x * GW / width);
+                int half = ((x >> 1) + (y >> 1)) & 1;
+                sumGr[half][tile] += gr;
+                sumGb[half][tile] += m;
+                count[half][tile]++;
             }
         }
-        if (validCount == 0) {
-            return null;
-        }
 
-        fillHoles(ratios, valid, tilesX, tilesY);
-        float fallback = median(ratios, valid);
-        for (int i = 0; i < ratios.length; i++) {
-            if (!valid[i]) {
-                ratios[i] = fallback;
+        float[] logRatio = new float[TILE_COUNT];
+        boolean[] valid = new boolean[TILE_COUNT];
+        float[] abs = new float[TILE_COUNT];
+        float[] split = new float[TILE_COUNT];
+        int absCount = 0;
+        int splitCount = 0;
+
+        for (int tile = 0; tile < TILE_COUNT; tile++) {
+            int n = count[0][tile] + count[1][tile];
+            if (n < MIN_SAMPLES) {
+                continue;
+            }
+            double grSum = sumGr[0][tile] + sumGr[1][tile];
+            double gbSum = sumGb[0][tile] + sumGb[1][tile];
+            logRatio[tile] = (float) Math.log(grSum / gbSum);
+            valid[tile] = true;
+            abs[absCount++] = Math.abs(logRatio[tile]);
+
+            if (count[0][tile] >= 8 && count[1][tile] >= 8) {
+                double l0 = Math.log(sumGr[0][tile] / sumGb[0][tile]);
+                double l1 = Math.log(sumGr[1][tile] / sumGb[1][tile]);
+                split[splitCount++] = (float) Math.abs(l0 - l1);
             }
         }
-        smooth(ratios, tilesX, tilesY);
 
-        float median = median(ratios);
-        float deviation = 0f;
-        for (float ratio : ratios) {
-            deviation += Math.abs(ratio - 1f);
+        float coverage = absCount / (float) TILE_COUNT;
+        if (absCount == 0 || (!force && coverage < MIN_COVERAGE)) {
+            return reject(FEW_FLAT, coverage);
         }
-        deviation /= ratios.length;
-        if (Math.abs(median - 1f) < APPLY_THRESHOLD && deviation < APPLY_THRESHOLD) {
-            return null;
+
+        float imbalance = median(abs, absCount);
+        if (!force) {
+            if (imbalance < SMALL_IMBALANCE) {
+                return reject(SMALL, coverage);
+            }
+            if (imbalance > MAX_IMBALANCE) {
+                return reject(IMPLAUSIBLE, coverage);
+            }
+            if (splitCount > 0 && median(split, splitCount) > SPLIT_LIMIT) {
+                return reject(NOISY, coverage);
+            }
         }
-        return new Map(tilesX, tilesY, ratios, median);
+
+        float strength = force ? 1f : smoothstep(STRENGTH_FROM, STRENGTH_TO, imbalance);
+        fill(logRatio, valid);
+        blur(logRatio);
+
+        float[] map = new float[TILE_COUNT];
+        for (int tile = 0; tile < TILE_COUNT; tile++) {
+            float l = Math.max(-MAP_CLAMP, Math.min(MAP_CLAMP, logRatio[tile]));
+            float a = (float) Math.exp(-0.5f * strength * l);
+            map[tile] = (a - 1f) * MAP_SCALE;
+        }
+        return new Result(true, strength, map, imbalance, coverage, OK);
     }
 
-    private static int sample(byte[] raw, int width, int x, int y) {
+    private static Result reject(int reason) {
+        return reject(reason, 0f);
+    }
+
+    private static Result reject(int reason, float coverage) {
+        return new Result(false, 0f, null, 0f, coverage, reason);
+    }
+
+    private static float norm(byte[] raw, int width, int x, int y,
+                              int[] black4, int whiteLevel) {
         int off = (y * width + x) * 2;
-        return (raw[off] & 0xFF) | ((raw[off + 1] & 0xFF) << 8);
+        int value = (raw[off] & 0xFF) | ((raw[off + 1] & 0xFF) << 8);
+        int black = black4 == null ? 0 : black4[((y & 1) << 1) | (x & 1)];
+        int range = whiteLevel - black;
+        if (range <= 0) {
+            return -1f;
+        }
+        return (value - black) / (float) range;
     }
 
-    private static int blackAt(int[] black, int x, int y) {
-        if (black == null || black.length < 4) {
-            return 0;
-        }
-        return black[(x & 1) | ((y & 1) << 1)];
+    private static float noiseVar(float m, float s, float o) {
+        return (s > 0f) ? s * m + o : FALLBACK_SLOPE * m + FALLBACK_OFFSET;
     }
 
-    private static void add(short[] hist, int index) {
-        if (hist[index] < Short.MAX_VALUE) {
-            hist[index]++;
-        }
+    static float smoothstep(float a, float b, float x) {
+        float t = Math.max(0f, Math.min(1f, (x - a) / (b - a)));
+        return t * t * (3f - 2f * t);
     }
 
-    private static float median(short[] hist, int tile) {
-        int base = tile * HIST_BINS;
-        int total = 0;
-        for (int i = 0; i < HIST_BINS; i++) {
-            total += hist[base + i];
-        }
-        if (total == 0) {
-            return Float.NaN;
-        }
-        int half = (total + 1) / 2;
-        int cumulative = 0;
-        for (int i = 0; i < HIST_BINS; i++) {
-            cumulative += hist[base + i];
-            if (cumulative >= half) {
-                return HIST_MIN + (i + 0.5f) * (HIST_MAX - HIST_MIN) / HIST_BINS;
-            }
-        }
-        return Float.NaN;
-    }
-
-    private static float median(float[] values) {
-        float[] copy = Arrays.copyOf(values, values.length);
+    private static float median(float[] values, int count) {
+        float[] copy = Arrays.copyOf(values, count);
         Arrays.sort(copy);
-        int n = copy.length;
-        if (n == 0) {
-            return 1f;
-        }
-        return n % 2 == 1 ? copy[n / 2] : (copy[n / 2 - 1] + copy[n / 2]) * 0.5f;
+        return copy[count / 2];
     }
 
-    private static float median(float[] values, boolean[] valid) {
-        int count = 0;
-        for (boolean value : valid) {
-            if (value) {
-                count++;
-            }
-        }
-        if (count == 0) {
-            return 1f;
-        }
-        float[] copy = new float[count];
-        int at = 0;
-        for (int i = 0; i < values.length; i++) {
-            if (valid[i]) {
-                copy[at++] = values[i];
-            }
-        }
-        Arrays.sort(copy);
-        return count % 2 == 1 ? copy[count / 2] : (copy[count / 2 - 1] + copy[count / 2]) * 0.5f;
-    }
-
-    private static void fillHoles(float[] ratios, boolean[] valid, int tilesX, int tilesY) {
-        for (int pass = 0; pass < FILL_PASSES; pass++) {
+    /** Fills empty tiles from valid 8-neighbours, ring by ring. */
+    private static void fill(float[] logRatio, boolean[] valid) {
+        float[] next = new float[logRatio.length];
+        boolean[] nextValid = new boolean[valid.length];
+        for (int pass = 0; pass < GW + GH; pass++) {
             boolean changed = false;
-            for (int y = 0; y < tilesY; y++) {
-                for (int x = 0; x < tilesX; x++) {
-                    int index = y * tilesX + x;
-                    if (valid[index]) {
+            System.arraycopy(logRatio, 0, next, 0, logRatio.length);
+            System.arraycopy(valid, 0, nextValid, 0, valid.length);
+            for (int y = 0; y < GH; y++) {
+                for (int x = 0; x < GW; x++) {
+                    int tile = y * GW + x;
+                    if (valid[tile]) {
                         continue;
                     }
                     float sum = 0f;
-                    int count = 0;
+                    int n = 0;
                     for (int dy = -1; dy <= 1; dy++) {
                         for (int dx = -1; dx <= 1; dx++) {
                             int nx = x + dx;
                             int ny = y + dy;
-                            if (nx < 0 || ny < 0 || nx >= tilesX || ny >= tilesY) {
+                            if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) {
                                 continue;
                             }
-                            int neighbour = ny * tilesX + nx;
+                            int neighbour = ny * GW + nx;
                             if (valid[neighbour]) {
-                                sum += ratios[neighbour];
-                                count++;
+                                sum += logRatio[neighbour];
+                                n++;
                             }
                         }
                     }
-                    if (count > 0) {
-                        ratios[index] = sum / count;
-                        valid[index] = true;
+                    if (n > 0) {
+                        next[tile] = sum / n;
+                        nextValid[tile] = true;
                         changed = true;
                     }
                 }
             }
+            System.arraycopy(next, 0, logRatio, 0, logRatio.length);
+            System.arraycopy(nextValid, 0, valid, 0, valid.length);
             if (!changed) {
                 break;
             }
         }
     }
 
-    private static void smooth(float[] ratios, int tilesX, int tilesY) {
-        float[] source = Arrays.copyOf(ratios, ratios.length);
-        for (int pass = 0; pass < SMOOTH_PASSES; pass++) {
-            for (int y = 0; y < tilesY; y++) {
-                for (int x = 0; x < tilesX; x++) {
-                    float sum = 0f;
-                    int count = 0;
-                    for (int dy = -1; dy <= 1; dy++) {
-                        for (int dx = -1; dx <= 1; dx++) {
-                            int nx = x + dx;
-                            int ny = y + dy;
-                            if (nx < 0 || ny < 0 || nx >= tilesX || ny >= tilesY) {
-                                continue;
-                            }
-                            sum += source[ny * tilesX + nx];
-                            count++;
-                        }
-                    }
-                    ratios[y * tilesX + x] = sum / count;
-                }
+    /** One separable [1 2 1]/4 pass with edge clamping. */
+    private static void blur(float[] logRatio) {
+        float[] tmp = new float[logRatio.length];
+        for (int y = 0; y < GH; y++) {
+            for (int x = 0; x < GW; x++) {
+                int xm = Math.max(x - 1, 0);
+                int xp = Math.min(x + 1, GW - 1);
+                tmp[y * GW + x] = 0.25f * (logRatio[y * GW + xm]
+                        + 2f * logRatio[y * GW + x] + logRatio[y * GW + xp]);
             }
-            System.arraycopy(ratios, 0, source, 0, ratios.length);
+        }
+        for (int y = 0; y < GH; y++) {
+            int ym = Math.max(y - 1, 0);
+            int yp = Math.min(y + 1, GH - 1);
+            for (int x = 0; x < GW; x++) {
+                logRatio[y * GW + x] = 0.25f * (tmp[ym * GW + x]
+                        + 2f * tmp[y * GW + x] + tmp[yp * GW + x]);
+            }
         }
     }
 
-    private static float clamp(float value, float min, float max) {
-        return Math.max(min, Math.min(max, value));
+    public static String reasonName(int reason) {
+        switch (reason) {
+            case OK: return "OK";
+            case NOT_BAYER: return "NOT_BAYER";
+            case FEW_FLAT: return "FEW_FLAT";
+            case SMALL: return "SMALL";
+            case IMPLAUSIBLE: return "IMPLAUSIBLE";
+            case NOISY: return "NOISY";
+            case GAIN_MAP: return "GAIN_MAP";
+            default: return "UNKNOWN";
+        }
     }
 }

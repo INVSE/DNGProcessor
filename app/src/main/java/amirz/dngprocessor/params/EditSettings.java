@@ -1,5 +1,7 @@
 package amirz.dngprocessor.params;
 
+import amirz.dngprocessor.legacy.GreenBalance;
+
 import java.util.Arrays;
 
 /**
@@ -22,8 +24,10 @@ public final class EditSettings {
     public final float[] saturationMap = new float[SATURATION_STEPS];
     public float satLimit = 0.95f;
     public int denoiseFactor = 100;
-    /** Equalize the two green sites before demosaic; experimental. */
-    public boolean greenBalance;
+    /** G1/G2 balance: auto (default), off, or forced on for debugging. */
+    public int greenBalanceMode = GreenBalance.MODE_AUTO;
+    /** Use the separable tent resample when the output is scaled. */
+    public boolean resizeFiltered = true;
     public final float[] wheelHue = new float[WHEEL_COUNT];
     public final float[] wheelSat = new float[WHEEL_COUNT];
     public final float[] wheelLum = new float[WHEEL_COUNT];
@@ -39,7 +43,8 @@ public final class EditSettings {
         System.arraycopy(saturationMap, 0, copy.saturationMap, 0, SATURATION_STEPS);
         copy.satLimit = satLimit;
         copy.denoiseFactor = denoiseFactor;
-        copy.greenBalance = greenBalance;
+        copy.greenBalanceMode = greenBalanceMode;
+        copy.resizeFiltered = resizeFiltered;
         System.arraycopy(wheelHue, 0, copy.wheelHue, 0, WHEEL_COUNT);
         System.arraycopy(wheelSat, 0, copy.wheelSat, 0, WHEEL_COUNT);
         System.arraycopy(wheelLum, 0, copy.wheelLum, 0, WHEEL_COUNT);

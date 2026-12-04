@@ -58,11 +58,21 @@
             android:summary="@string/pref_noise_reduce_desc"
             android:defaultValue="@bool/pref_noise_reduce_default" />
 
-        <SwitchPreference
-            android:key="@string/pref_green_balance"
+        <ListPreference
+            android:key="@string/pref_green_balance_mode"
             android:title="@string/pref_green_balance_title"
-            android:summary="@string/pref_green_balance_desc"
-            android:defaultValue="@bool/pref_green_balance_default" />
+            android:summary="%s"
+            android:entries="@array/green_balance_names"
+            android:entryValues="@array/green_balance_values"
+            android:defaultValue="@string/pref_green_balance_mode_default" />
+
+        <ListPreference
+            android:key="@string/pref_resize_mode"
+            android:title="@string/pref_resize_title"
+            android:summary="%s"
+            android:entries="@array/resize_names"
+            android:entryValues="@array/resize_values"
+            android:defaultValue="@string/pref_resize_mode_default" />
 
         <SwitchPreference
             android:key="@string/pref_forward_matrix"
