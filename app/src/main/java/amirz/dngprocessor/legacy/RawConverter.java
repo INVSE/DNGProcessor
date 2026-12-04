@@ -344,11 +344,17 @@ public class RawConverter implements AutoCloseable {
         float scaleY = renderHeight / (float) out.getHeight();
 
         square.prepareForOutput(process.histFactor, process.satLimit, scaleX, scaleY);
-        square.setf("noiseProfile", sensor.noiseProfile[2], sensor.noiseProfile[3]);
+        float[] noiseProfile = sensor.noiseProfile;
+        boolean hasNoiseProfile = noiseProfile != null && noiseProfile.length >= 4;
+        square.setf("noiseProfile",
+                hasNoiseProfile ? noiseProfile[2] : 0f,
+                hasNoiseProfile ? noiseProfile[3] : 0f);
         square.setLCE(process.lce);
         square.setToneMapCoeffs(CUSTOM_ACR3_TONEMAP_CURVE_COEFFS);
         square.setTransforms2(XYZtoProPhoto, proPhotoToSRGB);
         square.setChannelMix(process.channelMatrix, process.channelMixEnabled);
+        square.seti("nrMode", process.nrMode);
+        square.setf("nrK", process.nrKc, process.nrKy);
         square.setDenoiseFactor(process.denoiseFactor);
         square.setSharpenFactor(process.sharpenFactor);
         square.setSaturation(process.saturationMap);

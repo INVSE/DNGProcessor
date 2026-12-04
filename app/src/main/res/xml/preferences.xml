@@ -59,6 +59,12 @@
             android:defaultValue="@bool/pref_noise_reduce_default" />
 
         <SwitchPreference
+            android:key="@string/pref_nr_enhanced"
+            android:title="@string/pref_nr_enhanced_title"
+            android:summary="@string/pref_nr_enhanced_desc"
+            android:defaultValue="@bool/pref_nr_enhanced_default" />
+
+        <SwitchPreference
             android:key="@string/pref_forward_matrix"
             android:title="@string/pref_forward_matrix_title"
             android:summary="@string/pref_forward_matrix_desc"

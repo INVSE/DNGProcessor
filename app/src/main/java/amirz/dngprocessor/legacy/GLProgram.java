@@ -307,9 +307,15 @@ public class GLProgram extends GLProgramBase {
     }
 
     public void setDenoiseFactor(int denoiseFactor) {
-        denoiseFactor = (int)((float) denoiseFactor * Math.sqrt(sigma[0] + sigma[1]));
-        Log.d(TAG, "Denoise radius " + denoiseFactor);
-        seti("radiusDenoise", denoiseFactor);
+        float radius = (float) denoiseFactor * (float) Math.sqrt(sigma[0] + sigma[1]);
+        // Keep the original double-precision expression for the v5 uniform so
+        // the reference path rounds exactly as before.
+        int legacyRadius = (int) ((float) denoiseFactor * Math.sqrt(sigma[0] + sigma[1]));
+        Log.d(TAG, "Denoise radius " + legacyRadius + " enhanced " + Math.min(radius, 24f));
+        seti("radiusDenoise", legacyRadius);
+        // Enhanced mode uses the continuous radius; capped so a noisy frame
+        // cannot turn the ring search into a full-image blur.
+        setf("radiusDenoiseF", Math.min(radius, 24f));
     }
 
     public void setSharpenFactor(float sharpenFactor) {

@@ -17,6 +17,11 @@ uniform int radiusDenoise;
 uniform vec2 noiseProfile;
 uniform bool lce;
 
+// Enhanced NR. nrMode == 0 keeps the v5 path (radiusDenoise, int) untouched.
+uniform int nrMode;           // 0 = v5, 1 = enhanced
+uniform float radiusDenoiseF; // enhanced: continuous radius, no int cast
+uniform vec2 nrK;             // (kC, kY): soft-weight widths in sigma units, e.g. (1.75, 1.25)
+
 // Sensor and picture variables
 uniform vec4 toneMapCoeffs; // Coefficients for a polynomial tonemapping curve
 
@@ -83,6 +88,76 @@ float sigmoid(float val, float transfer) {
     return val;
 }
 
+const vec2 D50xy = vec2(0.345703f, 0.358539f);
+
+#define NR_STOP2 7.5625f   // (2.75 sigma)^2: stop expanding when no direction is similar enough
+#define NR_DESAT_T0 0.25f  // v5: 0.15
+#define NR_DESAT_Z 0.12f   // enhanced: at most ~6% luma loss (v5: up to 33%)
+
+// Like xyYtoXYZ(), but unclamped and with a neutral fallback instead of (0, Y, 0) green.
+vec3 xyYtoXYZnr(vec3 xyY) {
+    vec2 c = xyY.y > 1e-4f ? xyY.xy : D50xy;
+    float Y = max(xyY.z, 0.f);
+    float k = Y / c.y;
+    return vec3(c.x * k, Y, (1.f - c.x - c.y) * k);
+}
+
+// Enhanced chroma NR: same directional ring search as v5, but
+//  - soft Gaussian weights, separate widths for chroma (kC) and luma (kY),
+//  - averaging in linear XYZ (not in xy), then back to chromaticity,
+//  - fractional radius: the last ring fades in instead of an int cliff.
+// Returns (x, y, weighted mean Y); Y itself is not modified here.
+vec3 nrChroma(ivec2 xyPos, vec3 mid, vec3 sigmaLocal, float R) {
+    vec3 sig = max(sigmaLocal, vec3(1e-5f));
+    vec3 sumXYZ = xyYtoXYZnr(mid);
+    float wsum = 1.f;
+
+    float lastMinAngle = 0.f;
+    float rMax = ceil(R);
+    for (float radius = 1.f; radius <= rMax; radius += 1.f) {
+        float ringW = clamp(R - (radius - 1.f), 0.f, 1.f);
+        float expansion = radius * 2.f;
+        float minAngle = lastMinAngle;
+        float minD2 = NR_STOP2;
+
+        // Four rays per ring: -90, -45, 0, +45 deg around the best direction so far
+        for (int i = 0; i < 4; i++) {
+            float realAngle = lastMinAngle + (-hPI + float(i) * qPI) / sqrt(radius);
+            ivec2 c = xyPos + ivec2(
+                int(round(expansion * cos(realAngle))),
+                int(round(expansion * sin(realAngle)))
+            );
+
+            // Same bounds as v5 (last row excluded)
+            if (c.x >= 0 && c.x < intermediateWidth && c.y >= 0 && c.y < intermediateHeight - 1) {
+                vec3 n = texelFetch(intermediateBuffer, c, 0).xyz;
+                float dC = length((mid.xy - n.xy) / sig.xy) / nrK.x;
+                float dY = abs(mid.z - n.z) / sig.z / nrK.y;
+                float d2 = dC * dC + dY * dY;
+                if (d2 < minD2) {
+                    minD2 = d2;
+                    minAngle = realAngle;
+                }
+                // Hard 3-sigma cutoff: gaussian tails must not pull in far samples.
+                if (d2 >= 9.f) {
+                    continue;
+                }
+                float w = exp(-0.5f * d2) * ringW;
+                sumXYZ += w * xyYtoXYZnr(n);
+                wsum += w;
+            }
+        }
+        if (minD2 >= NR_STOP2) {
+            break;
+        }
+        lastMinAngle = minAngle;
+    }
+
+    float s = sumXYZ.x + sumXYZ.y + sumXYZ.z;
+    vec2 xy = s > 1e-4f ? sumXYZ.xy / s : mid.xy;
+    return vec3(xy, sumXYZ.y / wsum);
+}
+
 vec3 processPatch(ivec2 xyPos) {
     vec3[9] impatch = load3x3(xyPos, 2);
     vec3 mid = impatch[4];
@@ -92,12 +167,12 @@ vec3 processPatch(ivec2 xyPos) {
     float z = mid.z;
 
     // Calculate stddev for patch
-    vec3 mean;
+    vec3 mean = vec3(0.f);
     for (int i = 0; i < 9; i++) {
         mean += impatch[i];
     }
     mean /= 9.f;
-    vec3 sigmaLocal;
+    vec3 sigmaLocal = vec3(0.f);
     for (int i = 0; i < 9; i++) {
         vec3 diff = mean - impatch[i];
         sigmaLocal += diff * diff;
@@ -130,7 +205,7 @@ vec3 processPatch(ivec2 xyPos) {
     float dist;
 
     float lastMinAngle = 0.f;
-    for (float radius = 1.f; radius <= float(radiusDenoise); radius += 1.f) {
+    for (float radius = 1.f; radius <= float(nrMode == 0 ? radiusDenoise : 0); radius += 1.f) {
         float expansion = radius * 2.f;
         float maxDist = 0.f;
 
@@ -168,12 +243,19 @@ vec3 processPatch(ivec2 xyPos) {
         lastMinAngle = minAngle;
     }
 
-    xy = sum.xy / float(totalCount);
+    float avgZ = sum.z / float(totalCount);
+    if (nrMode == 0) {
+        xy = sum.xy / float(totalCount);
+    } else if (radiusDenoiseF > 0.f) {
+        vec3 r = nrChroma(xyPos, mid, sigmaLocal, radiusDenoiseF);
+        xy = r.xy;
+        avgZ = r.z;
+    }
 
     /**
     LUMA DENOISE AND SHARPEN
     **/
-    float zDiff;
+    float zDiff = 0.f;
     if (sharpenFactor > 0.f) {
         float[9] impz = load3x3z(xyPos);
         float lx = impz[0] - impz[2] + (impz[3] - impz[5]) * 2.f + impz[6] - impz[8];
@@ -193,7 +275,7 @@ vec3 processPatch(ivec2 xyPos) {
         // Use this difference to boost pixel sharpness
         zDiff += min(sqrt(l) * 3.f, 1.f) * sharpenFactor * dz;
     } else if (sharpenFactor < 0.f) {
-        zDiff += sharpenFactor * (z - sum.z / float(totalCount));
+        zDiff += sharpenFactor * (z - avgZ);
     }
 
     if (lce) {
@@ -214,7 +296,7 @@ vec3 processPatch(ivec2 xyPos) {
     /**
     DENOISE BY DESATURATION
     **/
-    if (radiusDenoise > 0) {
+    if (nrMode == 0 && radiusDenoise > 0) {
         // Grayshift xy based on noise level
         float shiftFactor = clamp((distxy - 0.15f) * 1.75f, 0.f, 1.f);
 
@@ -223,6 +305,11 @@ vec3 processPatch(ivec2 xyPos) {
 
         // Reduce z by at most a third
         z *= clamp(1.1f - shiftFactor, 0.67f, 1.f);
+    } else if (nrMode == 1 && radiusDenoiseF > 0.f) {
+        // Enhanced: later onset, at most half-way to D50, small luma loss
+        float s = 0.5f * clamp((distxy - NR_DESAT_T0) * 1.75f, 0.f, 1.f);
+        xy = mix(xy, D50xy, s);
+        z *= 1.f - NR_DESAT_Z * s;
     }
 
     return vec3(xy, sigmoid(z, 0.25f));

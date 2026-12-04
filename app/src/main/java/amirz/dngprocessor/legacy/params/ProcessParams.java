@@ -5,6 +5,14 @@ public class ProcessParams {
     public float histFactor;
 
     public int denoiseFactor;
+    /**
+     * 0 = v5 denoiser, 1 = experimental soft-weighted NR in the output shader.
+     * Default 0 keeps the reference path pixel-identical.
+     */
+    public int nrMode;
+    /** Soft-weight widths in sigma units for the enhanced NR. */
+    public float nrKc = 1.75f;
+    public float nrKy = 1.25f;
     public float[] saturationMap;
     public float satLimit;
     public boolean lce;

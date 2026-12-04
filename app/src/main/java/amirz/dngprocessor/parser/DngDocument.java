@@ -72,6 +72,9 @@ public final class DngDocument {
         legacy.saturationMap = tuned.saturationMap;
         legacy.satLimit = tuned.satLimit;
         legacy.denoiseFactor = tuned.denoiseFactor;
+        legacy.nrMode = settings.nrMode;
+        legacy.nrKc = settings.nrKc;
+        legacy.nrKy = settings.nrKy;
         legacy.lce = Punch.lce(settings.punch);
         legacy.filmProfile = tuned.filmProfile;
         int channel = Base.channelMix(settings.base);

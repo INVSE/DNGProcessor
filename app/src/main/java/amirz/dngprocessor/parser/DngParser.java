@@ -466,7 +466,20 @@ public class DngParser {
         if (noiseProfile == null) {
             sensor.noiseProfile = new float[6];
         } else {
-            sensor.noiseProfile = noiseProfile.getFloatArray();
+            float[] values = noiseProfile.getFloatArray();
+            if (values.length == 2) {
+                // DNG spec: a two-value profile applies to every channel.
+                sensor.noiseProfile = new float[] {
+                        values[0], values[1],
+                        values[0], values[1],
+                        values[0], values[1]
+                };
+            } else if (values.length >= 6) {
+                sensor.noiseProfile = Arrays.copyOf(values, 6);
+            } else {
+                // Malformed profile; keep zeros rather than fail on upload.
+                sensor.noiseProfile = new float[6];
+            }
         }
 
         TIFFTag activeAreaTag = tags.get(TIFF.TAG_ActiveArea);

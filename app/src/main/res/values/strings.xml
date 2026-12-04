@@ -39,6 +39,8 @@
     <string name="post_processing_boosted">Boosted</string>
     <string name="pref_noise_reduce_title">Noise reduction</string>
     <string name="pref_noise_reduce_desc">Removes chromatic irregularities</string>
+    <string name="pref_nr_enhanced_title">Enhanced noise reduction (experimental)</string>
+    <string name="pref_nr_enhanced_desc">Uses soft weights and linear-light averaging; changes the reference output</string>
     <string name="pref_lce_title">Local contrast enhancement</string>
     <string name="pref_lce_desc">Sharpens details for a crunchier look</string>
     <string name="pref_forward_matrix_title">Forward matrix</string>
