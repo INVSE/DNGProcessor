@@ -95,9 +95,15 @@ loaded file at any time.
   saturation and a separate light slider — or **Sliders**, the original eight per-hue saturation
   controls. The grade is applied after film emulation, so it also tints black-and-white looks. All
   values are persisted and used by background conversions.
-- **Looks.** Film chips, Natural/Boosted and the noise/LCE switches re-render only the output stage
-  from the cached demosaic/analysis/blur intermediate. On the emulator with host GPU a look change
-  takes 40–80 ms; the first preview of a 12 MP DNG takes a few seconds.
+- **Looks.** A strip of complete looks — Natural, Portra day, Velvia land, HP5, Aerochrome, IR B&W,
+  Teal & Orange — writes every parameter at once. Editing any control clears the selection and
+  leaves a Custom state. Looks re-render only the output stage from the cached
+  demosaic/analysis/blur intermediate. On the emulator with host GPU a look change takes 40–80 ms;
+  the first preview of a 12 MP DNG takes a few seconds.
+- **Base and Punch.** **Base** is one exclusive choice — none, a film, or a channel mix — so two
+  spectral responses cannot stack. **Punch** folds the old Natural/Boosted preset and the LCE
+  switch into one Off/Soft/Standard/Strong macro; LCE stays off. The eight per-hue sliders remain
+  under **Color balance → Sliders** for manual work.
 - **Channel mixer.** **Aerochrome**, **IR color** and **IR B&W** presets apply a 3x3 linear-light
   mix before saturation, so foliage, sky and neutrals can be re-mapped the way a false-colour or
   infrared film does. The stage is a base for further film responses; **Off** is a no-op.

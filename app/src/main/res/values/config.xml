@@ -41,6 +41,8 @@
     <string name="pref_post_process_default" translatable="false">Natural</string>
     <string name="pref_film_profile_default" translatable="false">Off</string>
     <integer name="pref_channel_mix_default">0</integer>
+    <integer name="pref_base_default">-1</integer>
+    <integer name="pref_punch_default">-1</integer>
 
     <bool name="pref_background_process_default">true</bool>
     <bool name="pref_delete_original_default">false</bool>

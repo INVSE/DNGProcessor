@@ -96,9 +96,8 @@
     <string name="action_one_to_one_desc">Show pixels at 1:1</string>
     <string name="action_fit_desc">Fit the image to the screen</string>
 
-    <string name="section_look">Look</string>
-    <string name="section_channels">Channels</string>
-    <string name="section_mode">Mode</string>
+    <string name="section_look">Looks</string>
+    <string name="section_base">Base</string>
     <string name="section_color">Color balance</string>
     <string name="section_detail">Detail</string>
     <string name="wheel_shadows">Shadows</string>
@@ -111,9 +110,16 @@
     <string name="color_mode_sliders">Sliders</string>
     <string name="color_expand">Expand color settings</string>
     <string name="color_collapse">Collapse color settings</string>
-    <string name="mode_neutral">Neutral</string>
-    <string name="mode_natural">Natural</string>
-    <string name="mode_boosted">Boosted</string>
+    <string name="look_natural">Natural</string>
+    <string name="look_portra">Portra day</string>
+    <string name="look_velvia">Velvia land</string>
+    <string name="look_hp5">HP5</string>
+    <string name="look_aerochrome">Aerochrome</string>
+    <string name="look_ir_mono">IR B&amp;W</string>
+    <string name="look_teal_orange">Teal &amp; Orange</string>
+    <string name="look_custom">Custom</string>
+
+    <string name="base_none">Off</string>
     <string name="film_off">Off</string>
     <string name="film_portra">Portra 400</string>
     <string name="film_velvia">Velvia 50</string>
@@ -133,8 +139,13 @@
     <string name="hue_violet">Violet</string>
     <string name="hue_magenta">Magenta</string>
 
+    <string name="detail_punch">Punch</string>
+    <string name="punch_off">Off</string>
+    <string name="punch_soft">Soft</string>
+    <string name="punch_standard">Standard</string>
+    <string name="punch_strong">Strong</string>
+
     <string name="detail_denoise">Noise reduction</string>
-    <string name="detail_lce">Local contrast</string>
 
     <string name="preview_default">Default</string>
     <string name="preview_edited">Edited</string>

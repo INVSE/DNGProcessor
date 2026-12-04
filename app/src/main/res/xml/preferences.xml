@@ -52,25 +52,11 @@
 
     <PreferenceCategory android:title="@string/category_pipeline">
 
-        <ListPreference
-            android:key="@string/pref_post_process"
-            android:title="@string/pref_post_process_title"
-            android:summary="%s"
-            android:entries="@array/post_processing_preset_names"
-            android:entryValues="@array/post_processing_preset_values"
-            android:defaultValue="@string/pref_post_process_default" />
-
         <SwitchPreference
             android:key="@string/pref_noise_reduce"
             android:title="@string/pref_noise_reduce_title"
             android:summary="@string/pref_noise_reduce_desc"
             android:defaultValue="@bool/pref_noise_reduce_default" />
-
-        <SwitchPreference
-            android:key="@string/pref_lce"
-            android:title="@string/pref_lce_title"
-            android:summary="@string/pref_lce_desc"
-            android:defaultValue="@bool/pref_lce_default" />
 
         <SwitchPreference
             android:key="@string/pref_forward_matrix"

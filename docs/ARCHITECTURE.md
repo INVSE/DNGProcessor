@@ -64,9 +64,9 @@ Natural preset. The path is:
 2. **GreenDemosaic** — directional green interpolation.
 3. **ToIntermediate** — red/blue reconstruction, white balance, sensor RGB → XYZ → xyY.
 4. **Analysis** — low-resolution histogram and sigma.
-5. **Blur** — single luminance blur for LCE.
-6. **Output** — optional linear-light channel mix, v5 tone map, saturation, sRGB gamma, optional
-   film emulation.
+5. **Blur** — single luminance blur for the legacy LCE uniform (off in every look).
+6. **Output** — optional linear-light channel mix, hue saturation map, sRGB gamma, v5 tone map,
+   optional film emulation, optional color grade.
 
 It has no exposure fusion, AHE or gain-map texture stage. Its output is pixel-identical to the official
 v5 APK for the same DNG and device when film emulation is off. `legacy/Shaders` expands the shared
@@ -77,6 +77,21 @@ file-name tag (`_Portra400`, `_Velvia50`, `_HP5Plus`) is derived from the applie
 The 2021 `StagePipeline` (`pipeline/`, `gl/`, `colorspace/`, `math/`, its shaders and
 `util/ShaderLoader`) was removed. It produced a noticeably flatter, brighter image than v5 and had no
 renderer-independent use.
+
+## Look model
+
+The darkroom distinguishes questions, not sliders. `params/Base` encodes the single spectral
+response as one int: none, a film profile, or a channel mix. Because the family and the id share one
+value, a look cannot select Portra and Aerochrome at the same time; the invalid combination is not
+representable. `params/Punch` replaces the old Natural/Boosted preset and the separate LCE switch
+with four steps that set `sharpenFactor` and `histFactor` together; LCE is off in every step. The
+eight hue saturation values and the three color wheels remain independent layers with different
+jobs: per-hue saturation trim and a final display-referred grade.
+
+`params/Looks` stores complete snapshots for the strip: Natural, Portra daylight, Velvia landscape,
+HP5, Aerochrome, IR B&W and Teal & Orange. Applying a look writes every user-facing field. The UI
+finds the active look by comparing the current `EditSettings` with the snapshots, so editing any
+control simply produces Custom; there is no stored "selected preset" that can drift from the values.
 
 ## Darkroom preview
 
@@ -107,8 +122,8 @@ saturation and light into `EditSettings`; `DngDocument.buildProcess` copies them
 tint plus an additive lift. Neutral wheels set `colorGradeEnabled = 0`, so the stage is a no-op and
 export parity is preserved. Because the grade runs after film, it can also tint an HP5 or other
 black-and-white look. The color panel's **Sliders** mode exposes the original eight per-hue
-saturation values; both control sets are independent, persisted, and applied in export and
-background conversions.
+saturation values as a manual trim on top of the selected base; the base and the grade stay
+separate layers, persisted and applied in export and background conversions.
 
 Before the saturation map the output shader applies an optional row-major 3x3 channel mix to linear
 sRGB (`channelMix`, `channelMixEnabled`). `params/ChannelMix` holds the presets and

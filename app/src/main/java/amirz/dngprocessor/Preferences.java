@@ -14,8 +14,9 @@ import android.preference.PreferenceFragment;
 import android.preference.SwitchPreference;
 import android.text.TextUtils;
 
-import amirz.dngprocessor.params.ChannelMix;
+import amirz.dngprocessor.params.Base;
 import amirz.dngprocessor.params.EditSettings;
+import amirz.dngprocessor.params.Punch;
 import amirz.dngprocessor.scheduler.DngParseService;
 import amirz.dngprocessor.util.LocaleHelper;
 import amirz.dngprocessor.util.NotifHandler;
@@ -156,6 +157,16 @@ public class Preferences extends GlobalPreferences {
     public final IntegerRef channelMix =
             new IntegerRef(R.string.pref_channel_mix,
                     R.integer.pref_channel_mix_default);
+
+    /*
+     * LOOK MODEL
+     */
+
+    public final IntegerRef base =
+            new IntegerRef(R.string.pref_base, R.integer.pref_base_default);
+
+    public final IntegerRef punch =
+            new IntegerRef(R.string.pref_punch, R.integer.pref_punch_default);
 
     public enum PostProcessMode {
         Disabled,
@@ -299,10 +310,8 @@ public class Preferences extends GlobalPreferences {
     public static EditSettings editSettings() {
         Preferences pref = global();
         EditSettings settings = new EditSettings();
-        settings.postProcess = postProcess().ordinal();
-        settings.filmProfile = filmProfile().ordinal();
-        settings.channelMix = Math.max(0, Math.min(ChannelMix.PRESET_COUNT - 1,
-                Math.round(pref.channelMix.get())));
+        settings.base = readBase(pref);
+        settings.punch = readPunch(pref);
         settings.saturationMap[0] = pref.saturationRed.get();
         settings.saturationMap[1] = pref.saturationYellow.get();
         settings.saturationMap[2] = pref.saturationGreen.get();
@@ -313,7 +322,6 @@ public class Preferences extends GlobalPreferences {
         settings.saturationMap[7] = pref.saturationMagenta.get();
         settings.satLimit = pref.saturationLimit.get();
         settings.denoiseFactor = pref.noiseReduce.get() ? 100 : 0;
-        settings.lce = pref.lce.get();
         settings.wheelHue[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowHue.get();
         settings.wheelSat[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowSat.get();
         settings.wheelLum[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowLum.get();
@@ -326,18 +334,47 @@ public class Preferences extends GlobalPreferences {
         return settings;
     }
 
+    private static int readBase(Preferences pref) {
+        int stored = Math.round(pref.base.get());
+        if (stored >= 0 && stored < Base.COUNT) {
+            return stored;
+        }
+        // First run after the look-model update: channels win over film when a
+        // legacy install somehow had both selected.
+        int channel = Math.round(pref.channelMix.get());
+        if (channel > 0) {
+            return Base.fromChannel(channel);
+        }
+        return Base.fromFilm(filmProfile().ordinal());
+    }
+
+    private static int readPunch(Preferences pref) {
+        int stored = Math.round(pref.punch.get());
+        if (stored >= 0 && stored < Punch.COUNT) {
+            return stored;
+        }
+        return Punch.fromLegacy(postProcess().ordinal(), pref.lce.get());
+    }
+
+    private static int legacyPostProcess(int punch) {
+        if (punch == Punch.OFF) {
+            return PostProcessMode.Disabled.ordinal();
+        }
+        return punch == Punch.STRONG
+                ? PostProcessMode.Boosted.ordinal()
+                : PostProcessMode.Natural.ordinal();
+    }
+
     /**
-     * The v5 reference look: Natural preset, neutral saturation, default levels.
+     * The v5 reference look: neutral base, Standard punch, default levels.
      * This is what the embedded upstream renderer produces without adjustments.
      */
     public static EditSettings v5Baseline() {
         EditSettings settings = new EditSettings();
-        settings.postProcess = PostProcessMode.Natural.ordinal();
-        settings.filmProfile = FilmProfile.Off.ordinal();
-        settings.channelMix = ChannelMix.OFF;
+        settings.base = Base.NONE;
+        settings.punch = Punch.STANDARD;
         settings.satLimit = 0.95f;
         settings.denoiseFactor = 100;
-        settings.lce = false;
         return settings;
     }
 
@@ -345,17 +382,23 @@ public class Preferences extends GlobalPreferences {
      * Persists a look and refreshes the in-memory refs in one step.
      */
     public static void saveEditSettings(Context context, EditSettings settings) {
+        SharedPreferences.Editor editor = Utilities.prefs(context).edit();
+        int base = Math.max(0, Math.min(Base.COUNT - 1, settings.base));
+        int punch = Math.max(0, Math.min(Punch.COUNT - 1, settings.punch));
+        editor.putString(context.getString(R.string.pref_base), Integer.toString(base));
+        editor.putString(context.getString(R.string.pref_punch), Integer.toString(punch));
+
+        // Mirror the derived values into the old keys so a downgrade still
+        // opens a sensible look instead of an arbitrary one.
         PostProcessMode[] modes = PostProcessMode.values();
         FilmProfile[] films = FilmProfile.values();
-
-        SharedPreferences.Editor editor = Utilities.prefs(context).edit();
-        editor.putString(context.getString(R.string.pref_post_process),
-                modes[Math.max(0, Math.min(modes.length - 1, settings.postProcess))].name());
         editor.putString(context.getString(R.string.pref_film_profile),
-                films[Math.max(0, Math.min(films.length - 1, settings.filmProfile))].name());
+                films[Base.filmProfile(base)].name());
         editor.putString(context.getString(R.string.pref_channel_mix),
-                Integer.toString(Math.max(0, Math.min(ChannelMix.PRESET_COUNT - 1,
-                        settings.channelMix))));
+                Integer.toString(Base.channelMix(base)));
+        editor.putString(context.getString(R.string.pref_post_process),
+                modes[legacyPostProcess(punch)].name());
+        editor.putBoolean(context.getString(R.string.pref_lce), false);
         editor.putString(context.getString(R.string.pref_saturation_r),
                 Float.toString(settings.saturationMap[0]));
         editor.putString(context.getString(R.string.pref_saturation_y),
@@ -376,7 +419,6 @@ public class Preferences extends GlobalPreferences {
                 Float.toString(settings.satLimit));
         editor.putBoolean(context.getString(R.string.pref_noise_reduce),
                 settings.denoiseFactor > 0);
-        editor.putBoolean(context.getString(R.string.pref_lce), settings.lce);
         editor.putString(context.getString(R.string.pref_wheel_shadow_hue),
                 Float.toString(settings.wheelHue[EditSettings.WHEEL_SHADOWS]));
         editor.putString(context.getString(R.string.pref_wheel_shadow_sat),

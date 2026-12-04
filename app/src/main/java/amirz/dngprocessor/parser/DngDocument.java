@@ -5,11 +5,12 @@ import android.util.SparseArray;
 
 import java.util.Arrays;
 
-import amirz.dngprocessor.Preferences;
 import amirz.dngprocessor.device.DeviceMap;
+import amirz.dngprocessor.params.Base;
 import amirz.dngprocessor.params.ChannelMix;
 import amirz.dngprocessor.params.EditSettings;
 import amirz.dngprocessor.params.ProcessParams;
+import amirz.dngprocessor.params.Punch;
 
 /**
  * A parsed DNG whose raw samples stay available for repeated rendering.
@@ -60,22 +61,22 @@ public final class DngDocument {
         tuned.saturationMap = Arrays.copyOf(settings.saturationMap, settings.saturationMap.length);
         tuned.satLimit = settings.satLimit;
         tuned.denoiseFactor = settings.denoiseFactor;
-        tuned.lce = settings.lce;
-        tuned.filmProfile = settings.filmProfile;
+        tuned.lce = false;
+        tuned.filmProfile = Base.filmProfile(settings.base);
         device.processCorrection(tags, tuned);
 
-        Preferences.PostProcessMode[] modes = Preferences.PostProcessMode.values();
-        int mode = settings.postProcess >= 0 && settings.postProcess < modes.length
-                ? settings.postProcess : Preferences.PostProcessMode.Natural.ordinal();
         amirz.dngprocessor.legacy.params.ProcessParams legacy =
-                amirz.dngprocessor.legacy.params.ProcessParams.getPreset(modes[mode]);
+                new amirz.dngprocessor.legacy.params.ProcessParams();
+        legacy.sharpenFactor = Punch.sharpen(settings.punch);
+        legacy.histFactor = Punch.histogram(settings.punch);
         legacy.saturationMap = tuned.saturationMap;
         legacy.satLimit = tuned.satLimit;
         legacy.denoiseFactor = tuned.denoiseFactor;
-        legacy.lce = tuned.lce;
+        legacy.lce = Punch.lce(settings.punch);
         legacy.filmProfile = tuned.filmProfile;
-        legacy.channelMatrix = ChannelMix.matrixFor(settings.channelMix);
-        legacy.channelMixEnabled = settings.channelMix != ChannelMix.OFF;
+        int channel = Base.channelMix(settings.base);
+        legacy.channelMatrix = ChannelMix.matrixFor(channel);
+        legacy.channelMixEnabled = channel != ChannelMix.OFF;
         legacy.wheelHue = Arrays.copyOf(settings.wheelHue, settings.wheelHue.length);
         legacy.wheelSat = Arrays.copyOf(settings.wheelSat, settings.wheelSat.length);
         legacy.wheelLum = Arrays.copyOf(settings.wheelLum, settings.wheelLum.length);

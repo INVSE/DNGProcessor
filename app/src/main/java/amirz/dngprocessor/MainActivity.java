@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 
 import amirz.dngprocessor.params.EditSettings;
+import amirz.dngprocessor.params.Looks;
 import amirz.dngprocessor.parser.DngDocument;
 import amirz.dngprocessor.parser.DngParser;
 import amirz.dngprocessor.scheduler.ConversionStatus;
@@ -86,9 +87,10 @@ public class MainActivity extends Activity {
     private TextView mPreviewBadge;
     private ProgressBar mPreviewBusy;
     private TextView mPreviewError;
-    private LinearLayout mFilmStrip;
-    private LinearLayout mChannelStrip;
-    private LinearLayout mModeStrip;
+    private LinearLayout mLookStrip;
+    private TextView mLookCustom;
+    private LinearLayout mBaseStrip;
+    private LinearLayout mPunchStrip;
     private LinearLayout mColorHeader;
     private TextView mColorChevron;
     private LinearLayout mColorContent;
@@ -96,7 +98,6 @@ public class MainActivity extends Activity {
     private LinearLayout mWheelPanel;
     private LinearLayout mSliderPanel;
     private Switch mDenoiseSwitch;
-    private Switch mLceSwitch;
     private TextView mResetLook;
     private TextView mMetaText;
     private TextView mProcessButton;
@@ -217,9 +218,10 @@ public class MainActivity extends Activity {
         mPreviewBadge = findViewById(R.id.previewBadge);
         mPreviewBusy = findViewById(R.id.previewBusy);
         mPreviewError = findViewById(R.id.previewError);
-        mFilmStrip = findViewById(R.id.filmStrip);
-        mChannelStrip = findViewById(R.id.channelStrip);
-        mModeStrip = findViewById(R.id.modeStrip);
+        mLookStrip = findViewById(R.id.lookStrip);
+        mLookCustom = findViewById(R.id.lookCustom);
+        mBaseStrip = findViewById(R.id.baseStrip);
+        mPunchStrip = findViewById(R.id.punchStrip);
         mColorHeader = findViewById(R.id.colorHeader);
         mColorChevron = findViewById(R.id.colorChevron);
         mColorContent = findViewById(R.id.colorContent);
@@ -227,7 +229,6 @@ public class MainActivity extends Activity {
         mWheelPanel = findViewById(R.id.wheelPanel);
         mSliderPanel = findViewById(R.id.sliderPanel);
         mDenoiseSwitch = findViewById(R.id.denoiseSwitch);
-        mLceSwitch = findViewById(R.id.lceSwitch);
         mResetLook = findViewById(R.id.resetLook);
         mMetaText = findViewById(R.id.metaText);
         mProcessButton = findViewById(R.id.processButton);
@@ -268,72 +269,71 @@ public class MainActivity extends Activity {
             mSettings.denoiseFactor = checked ? 100 : 0;
             persistAndRender();
         });
-        mLceSwitch.setOnCheckedChangeListener((button, checked) -> {
-            if (mSyncing) {
-                return;
-            }
-            mSettings.lce = checked;
-            persistAndRender();
-        });
 
         updateCompareUi();
     }
 
     private void buildLookControls() {
-        int[] films = {
-                R.string.film_off, R.string.film_portra,
-                R.string.film_velvia, R.string.film_hp5
+        int[] looks = {
+                R.string.look_natural, R.string.look_portra,
+                R.string.look_velvia, R.string.look_hp5,
+                R.string.look_aerochrome, R.string.look_ir_mono,
+                R.string.look_teal_orange
         };
-        for (int i = 0; i < films.length; i++) {
-            TextView chip = makeChip(getString(films[i]), 0);
+        for (int i = 0; i < looks.length; i++) {
+            TextView chip = makeChip(getString(looks[i]), 0);
             final int index = i;
             chip.setOnClickListener(v -> {
-                mSettings.filmProfile = index;
+                Looks.apply(index, mSettings);
                 persistAndRender();
-                updateLookSelection();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMarginEnd(dp(8));
-            mFilmStrip.addView(chip, lp);
+            mLookStrip.addView(chip, lp);
         }
 
-        int[] channels = {
-                R.string.channel_off, R.string.channel_aerochrome,
+        // The chip order matches the Base encoding exactly: none, three films,
+        // then three channel mixes. Selecting one clears the others by design.
+        int[] bases = {
+                R.string.base_none, R.string.film_portra,
+                R.string.film_velvia, R.string.film_hp5,
+                R.string.channel_aerochrome,
                 R.string.channel_ir_color, R.string.channel_ir_mono
         };
-        for (int i = 0; i < channels.length; i++) {
-            TextView chip = makeChip(getString(channels[i]), 0);
+        for (int i = 0; i < bases.length; i++) {
+            TextView chip = makeChip(getString(bases[i]), 0);
             final int index = i;
             chip.setOnClickListener(v -> {
-                mSettings.channelMix = index;
+                mSettings.base = index;
                 persistAndRender();
-                updateLookSelection();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMarginEnd(dp(8));
-            mChannelStrip.addView(chip, lp);
+            mBaseStrip.addView(chip, lp);
         }
 
-        int[] modes = {R.string.mode_neutral, R.string.mode_natural, R.string.mode_boosted};
-        for (int i = 0; i < modes.length; i++) {
-            TextView chip = makeChip(getString(modes[i]), 0);
+        int[] punches = {
+                R.string.punch_off, R.string.punch_soft,
+                R.string.punch_standard, R.string.punch_strong
+        };
+        for (int i = 0; i < punches.length; i++) {
+            TextView chip = makeChip(getString(punches[i]), 0);
             final int index = i;
             chip.setGravity(android.view.Gravity.CENTER);
             chip.setOnClickListener(v -> {
-                mSettings.postProcess = index;
+                mSettings.punch = index;
                 persistAndRender();
-                updateLookSelection();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (i > 0) {
                 lp.setMarginStart(dp(8));
             }
-            mModeStrip.addView(chip, lp);
+            mPunchStrip.addView(chip, lp);
         }
 
         for (int i = 0; i < 2; i++) {
@@ -565,14 +565,16 @@ public class MainActivity extends Activity {
     }
 
     private void updateLookSelection() {
-        for (int i = 0; i < mFilmStrip.getChildCount(); i++) {
-            mFilmStrip.getChildAt(i).setSelected(i == mSettings.filmProfile);
+        int look = Looks.match(mSettings);
+        mLookCustom.setVisibility(look < 0 ? View.VISIBLE : View.GONE);
+        for (int i = 0; i < mLookStrip.getChildCount(); i++) {
+            mLookStrip.getChildAt(i).setSelected(i == look);
         }
-        for (int i = 0; i < mChannelStrip.getChildCount(); i++) {
-            mChannelStrip.getChildAt(i).setSelected(i == mSettings.channelMix);
+        for (int i = 0; i < mBaseStrip.getChildCount(); i++) {
+            mBaseStrip.getChildAt(i).setSelected(i == mSettings.base);
         }
-        for (int i = 0; i < mModeStrip.getChildCount(); i++) {
-            mModeStrip.getChildAt(i).setSelected(i == mSettings.postProcess);
+        for (int i = 0; i < mPunchStrip.getChildCount(); i++) {
+            mPunchStrip.getChildAt(i).setSelected(i == mSettings.punch);
         }
     }
 
@@ -620,7 +622,6 @@ public class MainActivity extends Activity {
             mHueValue[i].setText(String.format(Locale.US, "%.2f", value));
         }
         mDenoiseSwitch.setChecked(mSettings.denoiseFactor > 0);
-        mLceSwitch.setChecked(mSettings.lce);
         mSyncing = false;
     }
 
@@ -639,6 +640,7 @@ public class MainActivity extends Activity {
 
     private void persistAndRender() {
         Preferences.saveEditSettings(this, mSettings);
+        updateLookSelection();
         if (!mBusy && mCurrentUri != null) {
             mPreview.update(mSettings);
         }
@@ -751,11 +753,11 @@ public class MainActivity extends Activity {
     }
 
     private void setControlsEnabled(boolean enabled) {
-        setEnabledRecursive(mFilmStrip, enabled);
-        setEnabledRecursive(mModeStrip, enabled);
+        setEnabledRecursive(mLookStrip, enabled);
+        setEnabledRecursive(mBaseStrip, enabled);
+        setEnabledRecursive(mPunchStrip, enabled);
         setEnabledRecursive(mColorContent, enabled);
         mDenoiseSwitch.setEnabled(enabled);
-        mLceSwitch.setEnabled(enabled);
         mResetLook.setEnabled(enabled);
         mResetLook.setAlpha(enabled ? 1f : 0.4f);
     }

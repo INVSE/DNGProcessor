@@ -26,10 +26,10 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
   pack and a milder false-colour film. The matrix rows preserve neutrals, and **Off** keeps the v5
   output pixel-identical.
 - **Darkroom screen.** The app now opens into a single darkroom instead of a settings list: the
-  loaded DNG is rendered through the v5 output stage at screen resolution, with film-stock chips,
-  Natural/Boosted, three-way color balance and noise/LCE switches. Look changes re-render only the
-  v5 output stage from a cached intermediate; a look change takes 40–80 ms on the test emulator,
-  while the first preview of a 12 MP DNG takes a few seconds.
+  loaded DNG is rendered through the v5 output stage at screen resolution, with a strip of complete
+  looks, one base switch, three-way color balance and a punch macro. Look changes re-render only
+  the v5 output stage from a cached intermediate; a look change takes 40–80 ms on the test
+  emulator, while the first preview of a 12 MP DNG takes a few seconds.
 - **Color balance wheels.** Shadows, midtones and highlights each get a hue/saturation wheel and a
   light slider. The grade is applied after film emulation, so it also tints black-and-white looks.
   Values are stored in preferences and used by background conversions.
@@ -55,6 +55,13 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 
 ### Changed
 
+- **One answer per control.** The darkroom no longer stacks a film profile, a channel mixer and a
+  separate post-processing preset. **Base** is a single exclusive choice — none, a film, or a
+  channel mix — and **Punch** folds the old Natural/Boosted preset and the LCE switch into one
+  Off/Soft/Standard/Strong macro. LCE is off in every step. Selecting a look writes all parameters;
+  touching any control clears the look selection and leaves a Custom state. Legacy preferences
+  migrate on load: a channel mix wins over a film profile when both were set, Natural maps to
+  Standard and Boosted to Strong.
 - `MainActivity` is the darkroom; advanced options moved to `SettingsActivity` with a dark Material
   theme. The old settings-first launch, its light `Theme.Material.Settings` chrome and the
   `MainActivity.recreate()` finish/start workaround are gone.
