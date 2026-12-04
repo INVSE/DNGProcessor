@@ -136,11 +136,14 @@ the `PreviewSession` tag.
    preview is camera-processed, the right side is the app's tone map.
 4. Select **HP5 Plus**. The right half turns black and white while the left stays colour. Select
    **Off** again and confirm the seam disappears.
-5. Drag the **Highlights** wheel to a warm hue at the rim and move its light slider left. The bright
-   areas on the right should warm up and lose some brightness. Drag the wheel back to the centre and
-   the light slider to `+0.00`; the effect must disappear. The persisted values can be checked with
+5. Open **Color balance**, choose **Wheels**, drag the **Highlights** wheel to a warm hue at the rim
+   and move its light slider left. The bright areas on the right should warm up and lose some
+   brightness. Drag the wheel back to the centre and the light slider to `+0.00`; the effect must
+   disappear. The persisted values can be checked with
    `run-as amirz.dngprocessor cat shared_prefs/amirz.dngprocessor.xml`.
-6. Press **Process**. `DngParseService` logs the four v5 steps and writes
+6. Choose **Sliders** and drag **Red** to `2.00`; the right half warms up. Switch back to **Wheels**
+   and confirm the wheel values are unchanged.
+7. Press **Process**. `DngParseService` logs the four v5 steps and writes
    `DCIM/Processed/<name>.jpg`. The notification and the top status show the conversion.
 
 ### Export parity
@@ -151,8 +154,8 @@ it:
 1. Build the `dev` commit before the darkroom work and install it. Reset the app data so the look is
    the default Natural/Off.
 2. Convert the same DNG (`run-as … am start-foreground-service`, as above) and pull the JPEG.
-3. Install the darkroom build, reset the look to Off/Natural with all three wheels centred and light
-   `+0.00`, convert again, pull.
+3. Install the darkroom build, reset the look to Off/Natural with all three wheels centred, light
+   `+0.00` and the eight per-hue sliders at `1.00`, convert again, pull.
 4. Compare decoded pixels, not file hashes: EXIF rational offsets and thumbnail data can differ
    between runs, while the scan data must be identical. A small Java `ImageIO` comparison is enough;
    the expected result is `changed=0 maxdiff=0`.

@@ -55,10 +55,6 @@
     <string name="film_profile_hp5">Ilford HP5 Plus</string>
 
     <string name="category_other">Other</string>
-    <string name="pref_donate_title">Donate</string>
-    <string name="pref_donate_desc">Support my work</string>
-    <string name="pref_donate_url" translatable="false">https://play.google.com/store/apps/details?id=amirz.donation</string>
-
     <string name="pref_language_title">Language</string>
     <string name="language_system">System default</string>
     <string name="language_english">English</string>
@@ -104,7 +100,12 @@
     <string name="wheel_midtones">Midtones</string>
     <string name="wheel_highlights">Highlights</string>
     <string name="wheel_light">L</string>
+    <string name="wheel_light_label">Light</string>
     <string name="wheel_hint">Applies to background conversions</string>
+    <string name="color_mode_wheels">Wheels</string>
+    <string name="color_mode_sliders">Sliders</string>
+    <string name="color_expand">Expand color settings</string>
+    <string name="color_collapse">Collapse color settings</string>
     <string name="mode_neutral">Neutral</string>
     <string name="mode_natural">Natural</string>
     <string name="mode_boosted">Boosted</string>

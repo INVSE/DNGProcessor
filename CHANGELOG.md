@@ -60,6 +60,9 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
   0, max 0).
 - The **About** text no longer talks about upstream releases or internal renderer versions; it
   describes what the app does, that it stays offline, and which DNGs it accepts.
+- The **Color balance** section is collapsed behind a header and expands on tap. Wheels are one per
+  row and larger; a **Sliders** mode keeps the original eight per-hue saturation controls. Type and
+  touch targets were increased across the darkroom.
 
 ### Removed
 
@@ -70,8 +73,9 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
   LinearRaw has no v5 renderer and is now rejected with a clear parser error instead of falling back
   to the 2021 path.
 - **Exposure fusion** and **AHE** settings, which only the 2021 pipeline consumed.
-- The per-hue **Saturation map** screen and its reset action. The darkroom's three-way color balance
-  replaces it; the stored map is kept neutral so old values cannot silently change the image.
+- The per-hue **Saturation map** page in Settings and its reset action. The same eight sliders now
+  live in the darkroom's **Sliders** mode.
+- The non-working **Donate** entry in Settings.
 
 ## [26 v1203] - 2026-12-03
 

@@ -110,15 +110,6 @@
             android:entryValues="@array/language_values"
             android:defaultValue="system" />
 
-        <Preference
-            android:title="@string/pref_donate_title"
-            android:summary="@string/pref_donate_desc"
-            android:persistent="false">
-            <intent
-                android:action="android.intent.action.VIEW"
-                android:data="@string/pref_donate_url" />
-        </Preference>
-
     </PreferenceCategory>
 
 </PreferenceScreen>

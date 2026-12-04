@@ -89,10 +89,11 @@ loaded file at any time.
   image the phone's gallery shows — and the right side is the app's conversion. Drag the orange
   divider to compare, or use **A/B** / **Hold for default**. If a DNG has no embedded preview, the
   comparison controls are disabled.
-- **Color balance.** Three Capture One-style wheels for shadows, midtones and highlights. Each wheel
-  sets hue and saturation, with a separate light slider. The grade is applied after film emulation,
-  so it also tints black-and-white looks. All values are persisted and used by background
-  conversions.
+- **Color balance.** The color panel is collapsed by default. Open it to choose **Wheels** — three
+  large Capture One-style wheels for shadows, midtones and highlights, one per row, each with hue,
+  saturation and a separate light slider — or **Sliders**, the original eight per-hue saturation
+  controls. The grade is applied after film emulation, so it also tints black-and-white looks. All
+  values are persisted and used by background conversions.
 - **Looks.** Film chips, Natural/Boosted and the noise/LCE switches re-render only the output stage
   from the cached demosaic/analysis/blur intermediate. On the emulator with host GPU a look change
   takes 40–80 ms; the first preview of a 12 MP DNG takes a few seconds.

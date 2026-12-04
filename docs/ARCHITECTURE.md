@@ -105,7 +105,9 @@ saturation and light into `EditSettings`; `DngDocument.buildProcess` copies them
 `legacy/params/ProcessParams`; `GLProgram.setColorWheels` converts each wheel to a unit-luma RGB
 tint plus an additive lift. Neutral wheels set `colorGradeEnabled = 0`, so the stage is a no-op and
 export parity is preserved. Because the grade runs after film, it can also tint an HP5 or other
-black-and-white look.
+black-and-white look. The color panel's **Sliders** mode exposes the original eight per-hue
+saturation values; both control sets are independent, persisted, and applied in export and
+background conversions.
 
 While a document is open, the preview holds full-resolution FP16 intermediates in addition to the
 preview bitmaps; this is why the app keeps `largeHeap`. Closing or replacing the document releases

@@ -14,8 +14,6 @@ import android.preference.PreferenceFragment;
 import android.preference.SwitchPreference;
 import android.text.TextUtils;
 
-import java.util.Arrays;
-
 import amirz.dngprocessor.params.EditSettings;
 import amirz.dngprocessor.scheduler.DngParseService;
 import amirz.dngprocessor.util.LocaleHelper;
@@ -294,10 +292,14 @@ public class Preferences extends GlobalPreferences {
         EditSettings settings = new EditSettings();
         settings.postProcess = postProcess().ordinal();
         settings.filmProfile = filmProfile().ordinal();
-        // The old per-hue map is hidden; the darkroom's three-way color
-        // balance is the only color control now. Keep the map neutral so old
-        // preferences cannot silently alter the image.
-        Arrays.fill(settings.saturationMap, 1f);
+        settings.saturationMap[0] = pref.saturationRed.get();
+        settings.saturationMap[1] = pref.saturationYellow.get();
+        settings.saturationMap[2] = pref.saturationGreen.get();
+        settings.saturationMap[3] = pref.saturationCyan.get();
+        settings.saturationMap[4] = pref.saturationBlue.get();
+        settings.saturationMap[5] = pref.saturationIndigo.get();
+        settings.saturationMap[6] = pref.saturationViolet.get();
+        settings.saturationMap[7] = pref.saturationMagenta.get();
         settings.satLimit = pref.saturationLimit.get();
         settings.denoiseFactor = pref.noiseReduce.get() ? 100 : 0;
         settings.lce = pref.lce.get();
