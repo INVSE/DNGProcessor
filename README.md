@@ -78,6 +78,9 @@ JPEG · quality 95           EXIF copied, atomic rename
 Film emulation is optional and runs after the v5 tone map, on display-referred sRGB: Portra 400,
 Velvia 50, HP5 Plus. Off by default. An optional filename tag appends the stock, e.g. `_Portra400`.
 
+An optional **G1/G2 balance** stage (Settings → Pipeline) equalises the two green sites on sensors
+whose halves differ; it is off by default so the reference output stays pixel-identical to v5.
+
 ## Darkroom
 
 The app opens into a darkroom rather than a settings list. Pick one or more DNGs — or open one from a

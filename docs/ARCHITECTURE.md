@@ -61,7 +61,10 @@ of the v5 `gl` package, `math/Histogram`, and the six `stage1_1` … `stage3_1` 
 Natural preset. The path is:
 
 1. **PreProcess** — black/white normalisation and hot-pixel handling.
-2. **GreenDemosaic** — directional green interpolation.
+2. **GreenDemosaic** — optional G1/G2 balance, then directional green interpolation. The optional
+   stage builds a smoothed 32x24-tile ratio map from flat G1 samples, uploads it as a small
+   `GL_R16F` texture, and applies `1/sqrt(r)` to G1 and `sqrt(r)` to G2. It is off by default so
+   the v5 reference path is unchanged.
 3. **ToIntermediate** — red/blue reconstruction, white balance, sensor RGB → XYZ → xyY.
 4. **Analysis** — low-resolution histogram and sigma.
 5. **Blur** — single luminance blur for the legacy LCE uniform (off in every look).
@@ -92,6 +95,9 @@ jobs: per-hue saturation trim and a final display-referred grade.
 HP5, Aerochrome, IR B&W and Teal & Orange. Applying a look writes every user-facing field. The UI
 finds the active look by comparing the current `EditSettings` with the snapshots, so editing any
 control simply produces Custom; there is no stored "selected preset" that can drift from the values.
+Aerochrome is a diagnostic false-colour look, not a neutral profile: its channel mix maps `R' = G`,
+so a red object becomes green and a blue sky becomes magenta. That colour shift is the selected
+look; **Natural** with the same matrices is the neutral reference.
 
 ## Darkroom preview
 
@@ -103,11 +109,11 @@ preview bitmap. The saturation and histogram textures are reused/deleted between
 slider drag does not leak GPU textures.
 
 The output shader has a `renderScale` uniform. Export passes `1,1` and keeps the original integer
-`gl_FragCoord + outOffset` path; the preview passes `cropSize / previewSize` and samples the cached
-intermediate at screen resolution. The preview is therefore a look preview: per-pixel tone,
-saturation and film color are representative, but grain-level denoise and sharpening are sampled at
-reduced resolution. Export remains full-resolution and is pixel-identical to the pre-preview build
-on the same DNG.
+`gl_FragCoord + outOffset` path; the preview passes `cropSize / previewSize` and averages four
+samples over the output pixel footprint in the cached intermediate. The preview is therefore a look
+preview: per-pixel tone, saturation and film color are representative, but grain-level denoise and
+sharpening are sampled at reduced resolution. Export remains full-resolution and is pixel-identical
+to the pre-preview build on the same DNG.
 
 `DngParser.extractPreview()` copies the IFD0 YCbCr JPEG preview out of the file before the SubIFD
 merge drops the preview layout; `PreviewSession` decodes it with `BitmapFactory`, scales it to the

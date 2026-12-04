@@ -32,6 +32,16 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 
 ### Added
 
+- **G1/G2 green balance (experimental).** Some Sony sensors do not give the two green sites the
+  same response; the v5 demosaic treats them as equal and leaves a 2-pixel crosshatch. The new
+  option builds a smoothed 32x24-tile `G1/G2` map from flat areas and applies `1/sqrt(r)` /
+  `sqrt(r)` before the green demosaic. On a SOG02 DNG the sky stripe metric dropped from 20.3 to
+  5.0 across columns and from 9.4 to 3.7 across rows. Off by default, so the v5 reference output
+  stays byte-identical; enable it under **Settings → Pipeline → Green channel balance**.
+- **Preview downsample filter.** When the live preview renders below the intermediate resolution,
+  the output shader now averages four samples over the output pixel footprint instead of
+  point-sampling one intermediate pixel. The full-size export path is unchanged and was verified
+  byte-identical to the previous build with the green balance off.
 - **Channel mixer.** A linear-light 3x3 mix runs before the saturation map and exposes
   **Aerochrome**, **IR color** and **IR B&W** presets for the darkroom and background conversions.
   Aerochrome turns foliage red and the sky cyan; the infrared presets approximate a B&W IR filter
