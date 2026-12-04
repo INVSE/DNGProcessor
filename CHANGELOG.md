@@ -6,6 +6,11 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 
 ## [Unreleased]
 
+### Changed
+
+- A rejected DNG now reports why: parser failures use a dedicated toast instead of the generic
+  "Could not load", and LinearRaw files say that the renderer is CFA only.
+
 ### Fixed
 
 - Film emulation was only wired into the LinearRaw `StagePipeline`; standard CFA DNGs rendered by

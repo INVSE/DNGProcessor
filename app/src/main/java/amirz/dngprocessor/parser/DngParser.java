@@ -21,6 +21,7 @@ import java.util.Arrays;
 import amirz.dngprocessor.util.AtomicFile;
 import amirz.dngprocessor.util.NotifHandler;
 import amirz.dngprocessor.util.Path;
+import amirz.dngprocessor.R;
 import amirz.dngprocessor.Preferences;
 import amirz.dngprocessor.device.DeviceMap;
 import amirz.dngprocessor.params.ProcessParams;
@@ -296,7 +297,9 @@ public class DngParser {
             String reason = photometric == TIFF.PHOTOMETRIC_LINEAR_RAW
                     ? "LinearRaw DNGs are not supported (the renderer is v5 CFA only)"
                     : "Unsupported DNG photometric interpretation " + photometric;
-            throw new ParseException(reason);
+            int reasonRes = photometric == TIFF.PHOTOMETRIC_LINEAR_RAW
+                    ? R.string.err_linearraw_unsupported : 0;
+            throw new ParseException(reasonRes, reason);
         }
         TIFFTag bitsTag = tags.get(TIFF.TAG_BitsPerSample);
         int bitsPerSample = bitsTag != null ? bitsTag.getInt() : 16;

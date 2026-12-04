@@ -1,5 +1,7 @@
 package amirz.dngprocessor.parser;
 
+import android.support.annotation.StringRes;
+
 /**
  * Thrown when a DNG file cannot be parsed, or when its image data is malformed.
  *
@@ -8,10 +10,26 @@ package amirz.dngprocessor.parser;
  * and report a conversion failure; it must never be swallowed into placeholder
  * image data.</p>
  */
-class ParseException extends RuntimeException {
+public class ParseException extends RuntimeException {
     private static final long serialVersionUID = 1L;
+
+    private final int messageResId;
 
     ParseException(String message) {
         super(message);
+        messageResId = 0;
+    }
+
+    ParseException(@StringRes int messageResId, String message) {
+        super(message);
+        this.messageResId = messageResId;
+    }
+
+    /**
+     * Localized message for the user, or 0 when only the technical
+     * {@link #getMessage()} text exists.
+     */
+    public int getMessageResId() {
+        return messageResId;
     }
 }

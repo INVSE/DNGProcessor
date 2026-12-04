@@ -68,5 +68,7 @@
     <string name="notification_processing">Обработка %1$s</string>
     <string name="msg_delete_failed">Не удалось удалить %1$s</string>
     <string name="msg_missing_metadata">В файле %1$s не хватает метаданных: %2$s</string>
+    <string name="msg_parse_failed">Не удалось разобрать %1$s: %2$s</string>
     <string name="msg_load_failed">Не удалось загрузить %1$s</string>
+    <string name="err_linearraw_unsupported">LinearRaw DNG не поддерживается (рендерер только CFA)</string>
 </resources>

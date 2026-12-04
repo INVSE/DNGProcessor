@@ -69,5 +69,7 @@
     <string name="notification_processing">Processing %1$s</string>
     <string name="msg_delete_failed">Could not delete %1$s</string>
     <string name="msg_missing_metadata">Missing metadata in %1$s: %2$s</string>
+    <string name="msg_parse_failed">Could not parse %1$s: %2$s</string>
     <string name="msg_load_failed">Could not load %1$s</string>
+    <string name="err_linearraw_unsupported">LinearRaw DNGs are not supported (v5 CFA renderer only)</string>
 </resources>
