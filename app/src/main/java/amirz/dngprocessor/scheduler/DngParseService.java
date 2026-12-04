@@ -19,6 +19,7 @@ import amirz.dngprocessor.R;
 import amirz.dngprocessor.util.LocaleHelper;
 import amirz.dngprocessor.util.Utilities;
 import amirz.dngprocessor.parser.DngParser;
+import amirz.dngprocessor.parser.ParseException;
 
 import static amirz.dngprocessor.util.Utilities.ATLEAST_OREO;
 
@@ -78,6 +79,12 @@ public class DngParseService extends IntentService {
                     postMsg(getString(R.string.msg_delete_failed, file));
                 }
             }
+        } catch (ParseException e) {
+            e.printStackTrace();
+            int reasonRes = e.getMessageResId();
+            String reason = reasonRes != 0
+                    ? getString(reasonRes) : String.valueOf(e.getMessage());
+            postMsg(getString(R.string.msg_parse_failed, file, reason));
         } catch (TIFFTag.TIFFTagException e) {
             e.printStackTrace();
             String message = getString(R.string.msg_missing_metadata, file,
