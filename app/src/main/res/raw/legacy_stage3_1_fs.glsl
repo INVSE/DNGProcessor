@@ -22,6 +22,13 @@ uniform int nrMode;           // 0 = v5, 1 = enhanced
 uniform float radiusDenoiseF; // enhanced: continuous radius, no int cast
 uniform vec2 nrK;             // (kC, kY): soft-weight widths in sigma units, e.g. (1.75, 1.25)
 
+// DNG NoiseProfile propagated to linear XYZ (see legacy/NoiseModel.java).
+uniform mat3 nrSensorToXYZ;   // sensor RGB -> XYZ
+uniform mat3 nrXYZtoSensor;   // XYZ -> sensor RGB
+uniform vec3 nrNoiseA;        // per-channel S / neutral
+uniform vec3 nrNoiseB;        // per-channel O / neutral^2
+uniform int nrNoiseEnabled;
+
 // Sensor and picture variables
 uniform vec4 toneMapCoeffs; // Coefficients for a polynomial tonemapping curve
 
@@ -102,6 +109,46 @@ vec3 xyYtoXYZnr(vec3 xyY) {
     return vec3(c.x * k, Y, (1.f - c.x - c.y) * k);
 }
 
+// Per-pixel noise sigma from the sensor NoiseProfile. Returns
+// (sigma_x, sigma_y, sigma_Y): chromaticity sigmas for the xy thresholds and
+// the luminance sigma for dY. Chromaticity noise is ill-conditioned at very
+// low luminance; there the result saturates, which lets the filter average
+// chroma freely while dY still protects real luminance edges.
+vec3 nrNoiseSigma(vec3 XYZ) {
+    vec3 sensor = clamp(nrXYZtoSensor * XYZ, 0.f, 1.f);
+    vec3 varC = max(nrNoiseA * sensor + nrNoiseB, vec3(0.f));
+
+    mat3 mt = transpose(nrSensorToXYZ);
+    float vX = dot(mt[0] * mt[0], varC);
+    float vY = dot(mt[1] * mt[1], varC);
+    float vZ = dot(mt[2] * mt[2], varC);
+    float covXY = dot(mt[0] * mt[1], varC);
+    float covXZ = dot(mt[0] * mt[2], varC);
+    float covYZ = dot(mt[1] * mt[2], varC);
+
+    float sigY = sqrt(max(vY, 1e-10f));
+    float S = XYZ.x + XYZ.y + XYZ.z;
+    if (S <= 1e-6f || XYZ.y <= 1e-6f) {
+        return vec3(0.5f, 0.5f, sigY);
+    }
+
+    float x = XYZ.x / S;
+    float y = XYZ.y / S;
+    float invS2 = 1.f / (S * S);
+    float vx = invS2 * (
+            (1.f - x) * (1.f - x) * vX + x * x * vY + x * x * vZ
+            - 2.f * x * (1.f - x) * covXY
+            - 2.f * x * (1.f - x) * covXZ
+            + 2.f * x * x * covYZ);
+    float vy = invS2 * (
+            y * y * vX + (1.f - y) * (1.f - y) * vY + y * y * vZ
+            - 2.f * y * (1.f - y) * covXY
+            + 2.f * y * y * covXZ
+            - 2.f * y * (1.f - y) * covYZ);
+
+    return vec3(sqrt(clamp(vec2(vx, vy), 0.f, 0.25f)), sigY);
+}
+
 // Enhanced chroma NR: same directional ring search as v5, but
 //  - soft Gaussian weights, separate widths for chroma (kC) and luma (kY),
 //  - averaging in linear XYZ (not in xy), then back to chromaticity,
@@ -109,6 +156,9 @@ vec3 xyYtoXYZnr(vec3 xyY) {
 // Returns (x, y, weighted mean Y); Y itself is not modified here.
 vec3 nrChroma(ivec2 xyPos, vec3 mid, vec3 sigmaLocal, float R) {
     vec3 sig = max(sigmaLocal, vec3(1e-5f));
+    if (nrNoiseEnabled == 1) {
+        sig = max(nrNoiseSigma(xyYtoXYZnr(mid)), vec3(1e-5f));
+    }
     vec3 sumXYZ = xyYtoXYZnr(mid);
     float wsum = 1.f;
 

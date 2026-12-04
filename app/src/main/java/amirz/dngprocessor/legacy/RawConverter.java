@@ -128,6 +128,7 @@ public class RawConverter implements AutoCloseable {
     private ProcessParams process;
     private float[] XYZtoProPhoto;
     private float[] proPhotoToSRGB;
+    private NoiseModel noiseModel;
     private GLCore core;
     private GLProgram square;
 
@@ -249,6 +250,15 @@ public class RawConverter implements AutoCloseable {
 
         if (DEBUG) Log.d(TAG, "sensorToXYZ xform used: " + Arrays.toString(sensorToXYZ_D50));
 
+        float[] neutral = new float[3];
+        for (int i = 0; i < 3; i++) {
+            neutral[i] = sensor.neutralColorPoint[i].floatValue();
+        }
+        noiseModel = NoiseModel.create(sensorToXYZ_D50, neutral, sensor.noiseProfile);
+        if (DEBUG) Log.d(TAG, "Noise model valid: " + noiseModel.isValid()
+                + " A=" + Arrays.toString(noiseModel.noiseA)
+                + " B=" + Arrays.toString(noiseModel.noiseB));
+
         XYZtoProPhoto = new float[9];
         System.arraycopy(sXYZtoProPhoto, 0, XYZtoProPhoto, 0, sXYZtoProPhoto.length);
         if (DEBUG) Log.d(TAG, "XYZtoProPhoto xform used: " + Arrays.toString(XYZtoProPhoto));
@@ -349,6 +359,15 @@ public class RawConverter implements AutoCloseable {
         square.setf("noiseProfile",
                 hasNoiseProfile ? noiseProfile[2] : 0f,
                 hasNoiseProfile ? noiseProfile[3] : 0f);
+        if (noiseModel != null && noiseModel.isValid()) {
+            square.setf("nrSensorToXYZ", noiseModel.sensorToXYZ);
+            square.setf("nrXYZtoSensor", noiseModel.xyzToSensor);
+            square.setf("nrNoiseA", noiseModel.noiseA);
+            square.setf("nrNoiseB", noiseModel.noiseB);
+            square.seti("nrNoiseEnabled", 1);
+        } else {
+            square.seti("nrNoiseEnabled", 0);
+        }
         square.setLCE(process.lce);
         square.setToneMapCoeffs(CUSTOM_ACR3_TONEMAP_CURVE_COEFFS);
         square.setTransforms2(XYZtoProPhoto, proPhotoToSRGB);
