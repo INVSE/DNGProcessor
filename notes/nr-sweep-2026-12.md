@@ -39,3 +39,14 @@ sweep does not need a rebuild. Defaults live in `values/config.xml` and the Java
 Caveat: a 3x3 chroma residual rewards any smoothing. The decision also used the edge
 metric and visual crops; it is a local-filter optimum, not a claim that the low-frequency
 chroma clouds are gone. That remains the guided-filter step.
+
+## Before merge
+
+- `pref_nr_kc` / `pref_nr_ky` are development-only knobs with no UI. Either drop them
+  before merging to `dev`, or keep them documented as hidden settings. Values are clamped
+  to [0.5, 5.0] so a stale XML cannot leave a wild threshold behind.
+- Fresh installs have no such keys: `Preferences.editSettings()` falls back to the explicit
+  defaults `kC = 2.5`, `kY = 1.25` in `values/config.xml`, `EditSettings` and
+  `legacy/params/ProcessParams`.
+- Any test install that was used for a sweep should have those keys removed (or be reset)
+  so the delivered build starts from the documented pair.

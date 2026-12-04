@@ -334,8 +334,8 @@ public class Preferences extends GlobalPreferences {
         settings.satLimit = pref.saturationLimit.get();
         settings.denoiseFactor = pref.noiseReduce.get() ? 100 : 0;
         settings.nrMode = pref.nrEnhanced.get() ? 1 : 0;
-        settings.nrKc = pref.nrKc.get();
-        settings.nrKy = pref.nrKy.get();
+        settings.nrKc = clampNr(pref.nrKc.get());
+        settings.nrKy = clampNr(pref.nrKy.get());
         settings.wheelHue[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowHue.get();
         settings.wheelSat[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowSat.get();
         settings.wheelLum[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowLum.get();
@@ -346,6 +346,17 @@ public class Preferences extends GlobalPreferences {
         settings.wheelSat[EditSettings.WHEEL_HIGHLIGHTS] = pref.wheelHighSat.get();
         settings.wheelLum[EditSettings.WHEEL_HIGHLIGHTS] = pref.wheelHighLum.get();
         return settings;
+    }
+
+    /**
+     * Hidden experimental knobs: never let a stale XML value (or NaN) leave a
+     * wild threshold behind. Defaults are 2.5 / 1.25.
+     */
+    private static float clampNr(float value) {
+        if (!(value >= 0.5f)) {
+            return 0.5f;
+        }
+        return Math.min(value, 5f);
     }
 
     private static int readBase(Preferences pref) {

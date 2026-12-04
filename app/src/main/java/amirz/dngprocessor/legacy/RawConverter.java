@@ -374,6 +374,7 @@ public class RawConverter implements AutoCloseable {
         square.setChannelMix(process.channelMatrix, process.channelMixEnabled);
         square.seti("nrMode", process.nrMode);
         square.setf("nrK", process.nrKc, process.nrKy);
+        if (DEBUG) Log.d(TAG, "Enhanced NR kC=" + process.nrKc + " kY=" + process.nrKy);
         square.setDenoiseFactor(process.denoiseFactor);
         square.setSharpenFactor(process.sharpenFactor);
         square.setSaturation(process.saturationMap);
