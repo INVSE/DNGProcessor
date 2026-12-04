@@ -98,6 +98,9 @@ loaded file at any time.
 - **Looks.** Film chips, Natural/Boosted and the noise/LCE switches re-render only the output stage
   from the cached demosaic/analysis/blur intermediate. On the emulator with host GPU a look change
   takes 40–80 ms; the first preview of a 12 MP DNG takes a few seconds.
+- **Channel mixer.** **Aerochrome**, **IR color** and **IR B&W** presets apply a 3x3 linear-light
+  mix before saturation, so foliage, sky and neutrals can be re-mapped the way a false-colour or
+  infrared film does. The stage is a base for further film responses; **Off** is a no-op.
 - **Batch.** The picker accepts several files; **Process** applies the current look to all of them.
   The overflow menu shows the in-session queue and the last error.
 - **Full-quality export.** The preview is a screen-resolution look preview. **Process** runs the same

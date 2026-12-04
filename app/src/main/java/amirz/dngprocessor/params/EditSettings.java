@@ -22,6 +22,8 @@ public final class EditSettings {
 
     public int postProcess = POST_NATURAL;
     public int filmProfile;
+    /** One of the {@link ChannelMix} presets; applied before the tone map. */
+    public int channelMix;
     public final float[] saturationMap = new float[SATURATION_STEPS];
     public float satLimit = 0.95f;
     public int denoiseFactor = 100;
@@ -38,6 +40,7 @@ public final class EditSettings {
         EditSettings copy = new EditSettings();
         copy.postProcess = postProcess;
         copy.filmProfile = filmProfile;
+        copy.channelMix = channelMix;
         System.arraycopy(saturationMap, 0, copy.saturationMap, 0, SATURATION_STEPS);
         copy.satLimit = satLimit;
         copy.denoiseFactor = denoiseFactor;
@@ -52,6 +55,7 @@ public final class EditSettings {
         if (other == null
                 || postProcess != other.postProcess
                 || filmProfile != other.filmProfile
+                || channelMix != other.channelMix
                 || Float.compare(satLimit, other.satLimit) != 0
                 || denoiseFactor != other.denoiseFactor
                 || lce != other.lce) {

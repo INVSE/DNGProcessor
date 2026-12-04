@@ -97,6 +97,7 @@
     <string name="action_fit_desc">Вписать изображение в экран</string>
 
     <string name="section_look">Плёнка</string>
+    <string name="section_channels">Каналы</string>
     <string name="section_mode">Режим</string>
     <string name="section_color">Цветовой баланс</string>
     <string name="section_detail">Детали</string>
@@ -117,6 +118,11 @@
     <string name="film_portra">Portra 400</string>
     <string name="film_velvia">Velvia 50</string>
     <string name="film_hp5">HP5 Plus</string>
+
+    <string name="channel_off">Выкл</string>
+    <string name="channel_aerochrome">Aerochrome</string>
+    <string name="channel_ir_color">ИК цвет</string>
+    <string name="channel_ir_mono">ИК ч/б</string>
 
     <string name="hue_red">Красный</string>
     <string name="hue_yellow">Жёлтый</string>

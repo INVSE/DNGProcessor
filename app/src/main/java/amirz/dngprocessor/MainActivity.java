@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
     private ProgressBar mPreviewBusy;
     private TextView mPreviewError;
     private LinearLayout mFilmStrip;
+    private LinearLayout mChannelStrip;
     private LinearLayout mModeStrip;
     private LinearLayout mColorHeader;
     private TextView mColorChevron;
@@ -217,6 +218,7 @@ public class MainActivity extends Activity {
         mPreviewBusy = findViewById(R.id.previewBusy);
         mPreviewError = findViewById(R.id.previewError);
         mFilmStrip = findViewById(R.id.filmStrip);
+        mChannelStrip = findViewById(R.id.channelStrip);
         mModeStrip = findViewById(R.id.modeStrip);
         mColorHeader = findViewById(R.id.colorHeader);
         mColorChevron = findViewById(R.id.colorChevron);
@@ -295,6 +297,25 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMarginEnd(dp(8));
             mFilmStrip.addView(chip, lp);
+        }
+
+        int[] channels = {
+                R.string.channel_off, R.string.channel_aerochrome,
+                R.string.channel_ir_color, R.string.channel_ir_mono
+        };
+        for (int i = 0; i < channels.length; i++) {
+            TextView chip = makeChip(getString(channels[i]), 0);
+            final int index = i;
+            chip.setOnClickListener(v -> {
+                mSettings.channelMix = index;
+                persistAndRender();
+                updateLookSelection();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(dp(8));
+            mChannelStrip.addView(chip, lp);
         }
 
         int[] modes = {R.string.mode_neutral, R.string.mode_natural, R.string.mode_boosted};
@@ -546,6 +567,9 @@ public class MainActivity extends Activity {
     private void updateLookSelection() {
         for (int i = 0; i < mFilmStrip.getChildCount(); i++) {
             mFilmStrip.getChildAt(i).setSelected(i == mSettings.filmProfile);
+        }
+        for (int i = 0; i < mChannelStrip.getChildCount(); i++) {
+            mChannelStrip.getChildAt(i).setSelected(i == mSettings.channelMix);
         }
         for (int i = 0; i < mModeStrip.getChildCount(); i++) {
             mModeStrip.getChildAt(i).setSelected(i == mSettings.postProcess);

@@ -348,6 +348,7 @@ public class RawConverter implements AutoCloseable {
         square.setLCE(process.lce);
         square.setToneMapCoeffs(CUSTOM_ACR3_TONEMAP_CURVE_COEFFS);
         square.setTransforms2(XYZtoProPhoto, proPhotoToSRGB);
+        square.setChannelMix(process.channelMatrix, process.channelMixEnabled);
         square.setDenoiseFactor(process.denoiseFactor);
         square.setSharpenFactor(process.sharpenFactor);
         square.setSaturation(process.saturationMap);

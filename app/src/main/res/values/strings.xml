@@ -97,6 +97,7 @@
     <string name="action_fit_desc">Fit the image to the screen</string>
 
     <string name="section_look">Look</string>
+    <string name="section_channels">Channels</string>
     <string name="section_mode">Mode</string>
     <string name="section_color">Color balance</string>
     <string name="section_detail">Detail</string>
@@ -117,6 +118,11 @@
     <string name="film_portra">Portra 400</string>
     <string name="film_velvia">Velvia 50</string>
     <string name="film_hp5">HP5 Plus</string>
+
+    <string name="channel_off">Off</string>
+    <string name="channel_aerochrome">Aerochrome</string>
+    <string name="channel_ir_color">IR color</string>
+    <string name="channel_ir_mono">IR B&amp;W</string>
 
     <string name="hue_red">Red</string>
     <string name="hue_yellow">Yellow</string>

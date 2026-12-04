@@ -24,6 +24,11 @@ uniform vec4 toneMapCoeffs; // Coefficients for a polynomial tonemapping curve
 uniform mat3 XYZtoProPhoto; // Color transform from XYZ to a wide-gamut colorspace
 uniform mat3 proPhotoToSRGB; // Color transform from wide-gamut colorspace to sRGB
 
+// Linear-light channel mixer (Aerochrome, infrared). Row-major, uploaded with
+// transpose=true. Identity and disabled by default.
+uniform mat3 channelMix;
+uniform int channelMixEnabled;
+
 uniform vec3 sigma;
 
 // Post processing
@@ -398,6 +403,12 @@ void main() {
 
     // Convert to sRGB space
     vec3 sRGB = clamp(proPhotoToSRGB * proPhoto, 0.f, 1.f);
+
+    // Optional channel mix, before saturation: this is where a film-like
+    // spectral response (Aerochrome, IR) is applied.
+    if (channelMixEnabled == 1) {
+        sRGB = clamp(channelMix * sRGB, 0.f, 1.f);
+    }
 
     // Add saturation
     sRGB = saturate(sRGB);

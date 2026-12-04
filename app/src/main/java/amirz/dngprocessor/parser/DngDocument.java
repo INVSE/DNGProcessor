@@ -7,6 +7,7 @@ import java.util.Arrays;
 
 import amirz.dngprocessor.Preferences;
 import amirz.dngprocessor.device.DeviceMap;
+import amirz.dngprocessor.params.ChannelMix;
 import amirz.dngprocessor.params.EditSettings;
 import amirz.dngprocessor.params.ProcessParams;
 
@@ -73,6 +74,8 @@ public final class DngDocument {
         legacy.denoiseFactor = tuned.denoiseFactor;
         legacy.lce = tuned.lce;
         legacy.filmProfile = tuned.filmProfile;
+        legacy.channelMatrix = ChannelMix.matrixFor(settings.channelMix);
+        legacy.channelMixEnabled = settings.channelMix != ChannelMix.OFF;
         legacy.wheelHue = Arrays.copyOf(settings.wheelHue, settings.wheelHue.length);
         legacy.wheelSat = Arrays.copyOf(settings.wheelSat, settings.wheelSat.length);
         legacy.wheelLum = Arrays.copyOf(settings.wheelLum, settings.wheelLum.length);

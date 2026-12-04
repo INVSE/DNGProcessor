@@ -65,7 +65,8 @@ Natural preset. The path is:
 3. **ToIntermediate** — red/blue reconstruction, white balance, sensor RGB → XYZ → xyY.
 4. **Analysis** — low-resolution histogram and sigma.
 5. **Blur** — single luminance blur for LCE.
-6. **Output** — v5 tone map, saturation, sRGB gamma, optional film emulation.
+6. **Output** — optional linear-light channel mix, v5 tone map, saturation, sRGB gamma, optional
+   film emulation.
 
 It has no exposure fusion, AHE or gain-map texture stage. Its output is pixel-identical to the official
 v5 APK for the same DNG and device when film emulation is off. `legacy/Shaders` expands the shared
@@ -108,6 +109,15 @@ export parity is preserved. Because the grade runs after film, it can also tint 
 black-and-white look. The color panel's **Sliders** mode exposes the original eight per-hue
 saturation values; both control sets are independent, persisted, and applied in export and
 background conversions.
+
+Before the saturation map the output shader applies an optional row-major 3x3 channel mix to linear
+sRGB (`channelMix`, `channelMixEnabled`). `params/ChannelMix` holds the presets and
+`DngDocument.buildProcess` resolves the selected id into `legacy/params/ProcessParams`. **Aerochrome**
+maps green foliage into red and blue sky into cyan; **IR color** is a milder false-colour mapping;
+**IR B&W** collapses the image with a red/green-weighted, blue-negative luma so foliage is bright and
+sky is black. Every row sums to one, so neutrals survive the mix, and negative results clamp to zero.
+This is the shared base for future film spectral responses; **Off** uploads the identity matrix and
+keeps the v5 output pixel-identical.
 
 While a document is open, the preview holds full-resolution FP16 intermediates in addition to the
 preview bitmaps; this is why the app keeps `largeHeap`. Closing or replacing the document releases

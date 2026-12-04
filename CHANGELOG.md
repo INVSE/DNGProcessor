@@ -20,6 +20,11 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 
 ### Added
 
+- **Channel mixer.** A linear-light 3x3 mix runs before the saturation map and exposes
+  **Aerochrome**, **IR color** and **IR B&W** presets for the darkroom and background conversions.
+  Aerochrome turns foliage red and the sky cyan; the infrared presets approximate a B&W IR filter
+  pack and a milder false-colour film. The matrix rows preserve neutrals, and **Off** keeps the v5
+  output pixel-identical.
 - **Darkroom screen.** The app now opens into a single darkroom instead of a settings list: the
   loaded DNG is rendered through the v5 output stage at screen resolution, with film-stock chips,
   Natural/Boosted, three-way color balance and noise/LCE switches. Look changes re-render only the

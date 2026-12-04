@@ -14,6 +14,7 @@ import android.preference.PreferenceFragment;
 import android.preference.SwitchPreference;
 import android.text.TextUtils;
 
+import amirz.dngprocessor.params.ChannelMix;
 import amirz.dngprocessor.params.EditSettings;
 import amirz.dngprocessor.scheduler.DngParseService;
 import amirz.dngprocessor.util.LocaleHelper;
@@ -147,6 +148,14 @@ public class Preferences extends GlobalPreferences {
     public final BooleanRef filmSuffix =
             new BooleanRef(R.string.pref_film_suffix,
                     R.bool.pref_film_suffix_default);
+
+    /*
+     * CHANNEL MIX
+     */
+
+    public final IntegerRef channelMix =
+            new IntegerRef(R.string.pref_channel_mix,
+                    R.integer.pref_channel_mix_default);
 
     public enum PostProcessMode {
         Disabled,
@@ -292,6 +301,8 @@ public class Preferences extends GlobalPreferences {
         EditSettings settings = new EditSettings();
         settings.postProcess = postProcess().ordinal();
         settings.filmProfile = filmProfile().ordinal();
+        settings.channelMix = Math.max(0, Math.min(ChannelMix.PRESET_COUNT - 1,
+                Math.round(pref.channelMix.get())));
         settings.saturationMap[0] = pref.saturationRed.get();
         settings.saturationMap[1] = pref.saturationYellow.get();
         settings.saturationMap[2] = pref.saturationGreen.get();
@@ -323,6 +334,7 @@ public class Preferences extends GlobalPreferences {
         EditSettings settings = new EditSettings();
         settings.postProcess = PostProcessMode.Natural.ordinal();
         settings.filmProfile = FilmProfile.Off.ordinal();
+        settings.channelMix = ChannelMix.OFF;
         settings.satLimit = 0.95f;
         settings.denoiseFactor = 100;
         settings.lce = false;
@@ -341,6 +353,9 @@ public class Preferences extends GlobalPreferences {
                 modes[Math.max(0, Math.min(modes.length - 1, settings.postProcess))].name());
         editor.putString(context.getString(R.string.pref_film_profile),
                 films[Math.max(0, Math.min(films.length - 1, settings.filmProfile))].name());
+        editor.putString(context.getString(R.string.pref_channel_mix),
+                Integer.toString(Math.max(0, Math.min(ChannelMix.PRESET_COUNT - 1,
+                        settings.channelMix))));
         editor.putString(context.getString(R.string.pref_saturation_r),
                 Float.toString(settings.saturationMap[0]));
         editor.putString(context.getString(R.string.pref_saturation_y),

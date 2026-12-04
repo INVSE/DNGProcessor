@@ -35,6 +35,16 @@ public class ProcessParams {
     public float[] wheelHue = new float[3];
     public float[] wheelSat = new float[3];
     public float[] wheelLum = new float[3];
+    /**
+     * Row-major 3x3 mix applied to linear sRGB before the saturation map.
+     * Identity by default, so the v5 reference path is unchanged.
+     */
+    public float[] channelMatrix = {
+            1f, 0f, 0f,
+            0f, 1f, 0f,
+            0f, 0f, 1f
+    };
+    public boolean channelMixEnabled;
 
     private ProcessParams() {
     }

@@ -297,6 +297,15 @@ public class GLProgram extends GLProgramBase {
         setf("proPhotoToSRGB", proPhotoToSRGB);
     }
 
+    /**
+     * Linear-light channel mixer. The matrix is row-major and is uploaded with
+     * the same transpose convention as the two colour transforms above.
+     */
+    public void setChannelMix(float[] matrix, boolean enabled) {
+        seti("channelMixEnabled", enabled ? 1 : 0);
+        setf("channelMix", matrix);
+    }
+
     public void setDenoiseFactor(int denoiseFactor) {
         denoiseFactor = (int)((float) denoiseFactor * Math.sqrt(sigma[0] + sigma[1]));
         Log.d(TAG, "Denoise radius " + denoiseFactor);
