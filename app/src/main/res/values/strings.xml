@@ -95,6 +95,7 @@
     <string name="action_fit">Fit</string>
     <string name="action_one_to_one_desc">Show pixels at 1:1</string>
     <string name="action_fit_desc">Fit the image to the screen</string>
+    <string name="menu_more">More</string>
 
     <string name="section_look">Look</string>
     <string name="section_mode">Mode</string>

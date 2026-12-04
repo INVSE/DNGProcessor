@@ -233,6 +233,7 @@ public class MainActivity extends Activity {
         findViewById(R.id.menuButton).setOnClickListener(this::showMenu);
         findViewById(R.id.openButton).setOnClickListener(v -> openPicker());
         mCompareToggle.setOnClickListener(v -> toggleCompare());
+        applyTopBarForWidth();
         mOneToOne.setOnClickListener(v -> {
             boolean enabled = !mCompare.isOneToOne();
             mCompare.setOneToOne(enabled);
@@ -301,6 +302,17 @@ public class MainActivity extends Activity {
         for (int i = 0; i < modes.length; i++) {
             TextView chip = makeChip(getString(modes[i]), 0);
             final int index = i;
+            if (isCompactTopBar()) {
+                // Three equal slots get narrow on 320-360dp phones; 10sp with
+                // reduced padding keeps Russian labels such as ЕСТЕСТВЕННО on one line.
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+                chip.setLetterSpacing(0.08f);
+                chip.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",
+                        android.graphics.Typeface.BOLD));
+                chip.setMaxLines(1);
+                chip.setAllCaps(true);
+                chip.setPadding(dp(10), dp(10), dp(10), dp(10));
+            }
             chip.setGravity(android.view.Gravity.CENTER);
             chip.setOnClickListener(v -> {
                 mSettings.postProcess = index;
@@ -666,12 +678,15 @@ public class MainActivity extends Activity {
         mEmptyPanel.setVisibility(View.GONE);
         mPreviewError.setVisibility(View.GONE);
         mPreviewBusy.setVisibility(View.VISIBLE);
+        mCompare.setBitmaps(null, null);
+        mCompare.setVisibility(View.GONE);
         mHoldButton.setVisibility(View.GONE);
         mOneToOne.setVisibility(View.GONE);
         mPreviewBadge.setVisibility(View.GONE);
         mPreviewLabels.setVisibility(View.GONE);
         mCompare.resetView();
         updateOneToOneUi(false);
+        updateCompareUi();
         setControlsEnabled(false);
         mProcessButton.setEnabled(false);
 
@@ -700,10 +715,27 @@ public class MainActivity extends Activity {
                 mPreviewError.setText(message);
                 mPreviewError.setVisibility(View.VISIBLE);
                 mOneToOne.setVisibility(View.GONE);
+                mCompare.setVisibility(View.GONE);
+                updateCompareUi();
                 setControlsEnabled(false);
                 mProcessButton.setEnabled(false);
             }
         });
+    }
+
+    /**
+     * On narrow phones the fixed top-bar actions no longer fit if the
+     * WATCHING label is shown; keep the status dot but drop the word so the
+     * overflow menu stays reachable.
+     */
+    private void applyTopBarForWidth() {
+        mStatusText.setVisibility(isCompactTopBar() ? View.GONE : View.VISIBLE);
+    }
+
+    private boolean isCompactTopBar() {
+        android.content.res.Configuration configuration =
+                getResources().getConfiguration();
+        return configuration.screenWidthDp < 380 || configuration.fontScale > 1.15f;
     }
 
     private void processSelection() {

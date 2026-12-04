@@ -17,6 +17,13 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
   `import_film.glsl` and receives the `filmProfile` uniform, so background and manual conversions
   apply the selected look. With **Off** the shader returns the pixel unchanged, keeping the v5
   output identical.
+- Narrow phones and enlarged system fonts no longer push the overflow menu off-screen: the
+  **WATCHING** word is hidden below 380dp (the status dot stays) and mode chips switch to a compact
+  single-line style. Top-bar actions and the **Color balance** header have 48dp tap targets, and the
+  menu has an accessibility label.
+- Opening a new DNG or a preview error now clears the previous preview instead of leaving the old
+  image behind the spinner or error. Choosing a language in Settings closes the list and recreates
+  the UI immediately.
 
 ### Added
 

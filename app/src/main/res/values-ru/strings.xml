@@ -95,6 +95,7 @@
     <string name="action_fit">Вписать</string>
     <string name="action_one_to_one_desc">Показать пиксели 1:1</string>
     <string name="action_fit_desc">Вписать изображение в экран</string>
+    <string name="menu_more">Ещё</string>
 
     <string name="section_look">Плёнка</string>
     <string name="section_mode">Режим</string>

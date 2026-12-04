@@ -219,8 +219,9 @@ public class Preferences extends GlobalPreferences {
                         NotifHandler.createChannel(
                                 LocaleHelper.wrap(activity.getApplicationContext()));
                         new Handler(Looper.getMainLooper()).post(activity::recreate);
-                        // setLanguage() persists the value; returning false avoids a duplicate write.
-                        return false;
+                        // Let ListPreference close its dialog and update the summary;
+                        // LocaleHelper already persisted the same value.
+                        return true;
                     });
         }
 

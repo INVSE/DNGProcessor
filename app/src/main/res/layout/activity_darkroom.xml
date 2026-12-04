@@ -50,6 +50,8 @@
             style="@style/Text.Kicker"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:gravity="center"
+            android:minHeight="48dp"
             android:padding="12dp"
             android:text="@string/action_open_short"
             android:textColor="@color/text" />
@@ -59,6 +61,8 @@
             style="@style/Text.Kicker"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:gravity="center"
+            android:minHeight="48dp"
             android:padding="12dp"
             android:text="@string/action_compare" />
 
@@ -66,6 +70,9 @@
             android:id="@+id/menuButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:contentDescription="@string/menu_more"
+            android:gravity="center"
+            android:minHeight="48dp"
             android:padding="12dp"
             android:text="⋮"
             android:textColor="@color/text_dim"
@@ -296,6 +303,7 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
+                android:minHeight="48dp"
                 android:orientation="horizontal"
                 android:paddingTop="4dp"
                 android:paddingBottom="4dp">
