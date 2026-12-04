@@ -31,6 +31,7 @@ public class GLProgram extends GLProgramBase {
     private final int mProgramIntermediateAnalysis;
     private final int mProgramIntermediateBlur;
     private final int mProgramIntermediateToSRGB;
+    private final int mProgramIntermediateToSRGBEnh;
 
     private final int[] fbo = new int[1];
     private int inWidth, inHeight, cfaPattern;
@@ -50,7 +51,8 @@ public class GLProgram extends GLProgramBase {
         mProgramSensorToIntermediate = createProgram(vertexShader, Shaders.FS_INTERMEDIATE);
         mProgramIntermediateAnalysis = createProgram(vertexShader, Shaders.FS_ANALYSIS);
         mProgramIntermediateBlur = createProgram(vertexShader, Shaders.FS_BLUR);
-        mProgramIntermediateToSRGB = createProgram(vertexShader, Shaders.FS_OUTPUT);
+        mProgramIntermediateToSRGB = createProgram(vertexShader, Shaders.FS_OUTPUT_V5);
+        mProgramIntermediateToSRGBEnh = createProgram(vertexShader, Shaders.FS_OUTPUT_ENH);
 
         // Link first program
         useProgram(mProgramSensorPreProcess);
@@ -244,9 +246,11 @@ public class GLProgram extends GLProgramBase {
     }
 
     public void prepareForOutput(float histFactor, float satLimit,
-                                 float renderScaleX, float renderScaleY) {
-        // Now switch to the last program
-        useProgram(mProgramIntermediateToSRGB);
+                                 float renderScaleX, float renderScaleY, int nrMode) {
+        // Now switch to the last program. nrMode selects the exact-v5 build
+        // or the enhanced build; they come from the same source with different
+        // defines.
+        useProgram(nrMode == 1 ? mProgramIntermediateToSRGBEnh : mProgramIntermediateToSRGB);
 
         glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]);
 

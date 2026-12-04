@@ -3,7 +3,11 @@
 #define hPI 1.57079632679489661923f
 #define qPI 0.785398163397448309616f
 
+#ifdef PIPE_ENH
+precision highp float;
+#else
 precision mediump float;
+#endif
 
 uniform sampler2D intermediateBuffer;
 uniform int intermediateWidth;
@@ -17,8 +21,8 @@ uniform int radiusDenoise;
 uniform vec2 noiseProfile;
 uniform bool lce;
 
-// Enhanced NR. nrMode == 0 keeps the v5 path (radiusDenoise, int) untouched.
-uniform int nrMode;           // 0 = v5, 1 = enhanced
+#ifdef PIPE_ENH
+// Enhanced NR. Compiled out of the v5 build entirely.
 uniform float radiusDenoiseF; // enhanced: continuous radius, no int cast
 uniform vec2 nrK;             // (kC, kY): soft-weight widths in sigma units, e.g. (1.75, 1.25)
 
@@ -28,6 +32,7 @@ uniform mat3 nrXYZtoSensor;   // XYZ -> sensor RGB
 uniform vec3 nrNoiseA;        // per-channel S / neutral
 uniform vec3 nrNoiseB;        // per-channel O / neutral^2
 uniform int nrNoiseEnabled;
+#endif // PIPE_ENH
 
 // Sensor and picture variables
 uniform vec4 toneMapCoeffs; // Coefficients for a polynomial tonemapping curve
@@ -95,6 +100,7 @@ float sigmoid(float val, float transfer) {
     return val;
 }
 
+#ifdef PIPE_ENH
 const vec2 D50xy = vec2(0.345703f, 0.358539f);
 
 #define NR_STOP2 7.5625f   // (2.75 sigma)^2: stop expanding when no direction is similar enough
@@ -207,6 +213,7 @@ vec3 nrChroma(ivec2 xyPos, vec3 mid, vec3 sigmaLocal, float R) {
     vec2 xy = s > 1e-4f ? sumXYZ.xy / s : mid.xy;
     return vec3(xy, sumXYZ.y / wsum);
 }
+#endif // PIPE_ENH
 
 vec3 processPatch(ivec2 xyPos) {
     vec3[9] impatch = load3x3(xyPos, 2);
@@ -217,12 +224,20 @@ vec3 processPatch(ivec2 xyPos) {
     float z = mid.z;
 
     // Calculate stddev for patch
+#ifdef PIPE_ENH
     vec3 mean = vec3(0.f);
+#else
+    vec3 mean;
+#endif
     for (int i = 0; i < 9; i++) {
         mean += impatch[i];
     }
     mean /= 9.f;
+#ifdef PIPE_ENH
     vec3 sigmaLocal = vec3(0.f);
+#else
+    vec3 sigmaLocal;
+#endif
     for (int i = 0; i < 9; i++) {
         vec3 diff = mean - impatch[i];
         sigmaLocal += diff * diff;
@@ -255,7 +270,12 @@ vec3 processPatch(ivec2 xyPos) {
     float dist;
 
     float lastMinAngle = 0.f;
-    for (float radius = 1.f; radius <= float(nrMode == 0 ? radiusDenoise : 0); radius += 1.f) {
+#ifdef PIPE_ENH
+    for (float radius = 1.f; radius <= 0.f; radius += 1.f) {
+#else
+    for (float radius = 1.f; radius <= float(radiusDenoise); radius += 1.f) {
+#endif
+
         float expansion = radius * 2.f;
         float maxDist = 0.f;
 
@@ -293,14 +313,17 @@ vec3 processPatch(ivec2 xyPos) {
         lastMinAngle = minAngle;
     }
 
+#ifdef PIPE_ENH
     float avgZ = sum.z / float(totalCount);
-    if (nrMode == 0) {
-        xy = sum.xy / float(totalCount);
-    } else if (radiusDenoiseF > 0.f) {
+    if (radiusDenoiseF > 0.f) {
         vec3 r = nrChroma(xyPos, mid, sigmaLocal, radiusDenoiseF);
         xy = r.xy;
         avgZ = r.z;
     }
+#else
+    xy = sum.xy / float(totalCount);
+    float avgZ = sum.z / float(totalCount);
+#endif
 
     /**
     LUMA DENOISE AND SHARPEN
@@ -346,7 +369,15 @@ vec3 processPatch(ivec2 xyPos) {
     /**
     DENOISE BY DESATURATION
     **/
-    if (nrMode == 0 && radiusDenoise > 0) {
+#ifdef PIPE_ENH
+    if (radiusDenoiseF > 0.f) {
+        // Enhanced: later onset, at most half-way to D50, small luma loss
+        float s = 0.5f * clamp((distxy - NR_DESAT_T0) * 1.75f, 0.f, 1.f);
+        xy = mix(xy, D50xy, s);
+        z *= 1.f - NR_DESAT_Z * s;
+    }
+#else
+    if (radiusDenoise > 0) {
         // Grayshift xy based on noise level
         float shiftFactor = clamp((distxy - 0.15f) * 1.75f, 0.f, 1.f);
 
@@ -355,12 +386,8 @@ vec3 processPatch(ivec2 xyPos) {
 
         // Reduce z by at most a third
         z *= clamp(1.1f - shiftFactor, 0.67f, 1.f);
-    } else if (nrMode == 1 && radiusDenoiseF > 0.f) {
-        // Enhanced: later onset, at most half-way to D50, small luma loss
-        float s = 0.5f * clamp((distxy - NR_DESAT_T0) * 1.75f, 0.f, 1.f);
-        xy = mix(xy, D50xy, s);
-        z *= 1.f - NR_DESAT_Z * s;
     }
+#endif
 
     return vec3(xy, sigmoid(z, 0.25f));
 }
