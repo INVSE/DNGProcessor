@@ -91,6 +91,10 @@
     <string name="action_process_n">Process %1$d</string>
     <string name="action_reset_look">Reset look</string>
     <string name="action_compare">A/B</string>
+    <string name="action_one_to_one">1:1</string>
+    <string name="action_fit">Fit</string>
+    <string name="action_one_to_one_desc">Show pixels at 1:1</string>
+    <string name="action_fit_desc">Fit the image to the screen</string>
 
     <string name="section_look">Look</string>
     <string name="section_mode">Mode</string>

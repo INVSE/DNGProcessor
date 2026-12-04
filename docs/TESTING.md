@@ -119,6 +119,10 @@ content; a black JPEG from `-gpu swiftshader_indirect` is an emulator limitation
 Use a hardware-accelerated emulator or a physical device. The preview thread logs its timings under
 the `PreviewSession` tag.
 
+On a clean install, Settings should show background processing on, **Delete original** off, the
+`_DNGP` suffix on and durable writes on; the darkroom should show Natural, noise reduction on and
+local contrast off.
+
 1. Install and open a DNG:
 
    ```bash
@@ -136,14 +140,17 @@ the `PreviewSession` tag.
    preview is camera-processed, the right side is the app's tone map.
 4. Select **HP5 Plus**. The right half turns black and white while the left stays colour. Select
    **Off** again and confirm the seam disappears.
-5. Open **Color balance**, choose **Wheels**, drag the **Highlights** wheel to a warm hue at the rim
+5. Tap **1:1**. The preview crops to native preview pixels and the chip changes to **Fit**. Drag the
+   image to pan the crop; tap **Fit** to return to the whole frame. Pinch should zoom smoothly and
+   reset the chip to **1:1**.
+6. Open **Color balance**, choose **Wheels**, drag the **Highlights** wheel to a warm hue at the rim
    and move its light slider left. The bright areas on the right should warm up and lose some
    brightness. Drag the wheel back to the centre and the light slider to `+0.00`; the effect must
    disappear. The persisted values can be checked with
    `run-as amirz.dngprocessor cat shared_prefs/amirz.dngprocessor.xml`.
-6. Choose **Sliders** and drag **Red** to `2.00`; the right half warms up. Switch back to **Wheels**
+7. Choose **Sliders** and drag **Red** to `2.00`; the right half warms up. Switch back to **Wheels**
    and confirm the wheel values are unchanged.
-7. Press **Process**. `DngParseService` logs the four v5 steps and writes
+8. Press **Process**. `DngParseService` logs the four v5 steps and writes
    `DCIM/Processed/<name>.jpg`. The notification and the top status show the conversion.
 
 ### Export parity

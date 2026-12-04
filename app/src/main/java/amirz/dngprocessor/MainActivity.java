@@ -14,8 +14,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.transition.AutoTransition;
-import android.transition.TransitionManager;
 import android.util.TypedValue;
 import android.view.MenuItem;
 import android.view.MotionEvent;
@@ -84,6 +82,7 @@ public class MainActivity extends Activity {
     private TextView mEmptyAction;
     private View mPreviewLabels;
     private TextView mHoldButton;
+    private TextView mOneToOne;
     private TextView mPreviewBadge;
     private ProgressBar mPreviewBusy;
     private TextView mPreviewError;
@@ -213,6 +212,7 @@ public class MainActivity extends Activity {
         mEmptyAction = findViewById(R.id.emptyAction);
         mPreviewLabels = findViewById(R.id.previewLabels);
         mHoldButton = findViewById(R.id.holdButton);
+        mOneToOne = findViewById(R.id.oneToOne);
         mPreviewBadge = findViewById(R.id.previewBadge);
         mPreviewBusy = findViewById(R.id.previewBusy);
         mPreviewError = findViewById(R.id.previewError);
@@ -233,8 +233,14 @@ public class MainActivity extends Activity {
         findViewById(R.id.menuButton).setOnClickListener(this::showMenu);
         findViewById(R.id.openButton).setOnClickListener(v -> openPicker());
         mCompareToggle.setOnClickListener(v -> toggleCompare());
+        mOneToOne.setOnClickListener(v -> {
+            boolean enabled = !mCompare.isOneToOne();
+            mCompare.setOneToOne(enabled);
+            updateOneToOneUi(enabled);
+        });
+        mCompare.setZoomListener(oneToOne -> updateOneToOneUi(oneToOne));
         mColorHeader.setOnClickListener(v ->
-                setColorExpanded(mColorContent.getVisibility() != View.VISIBLE, true));
+                setColorExpanded(mColorContent.getVisibility() != View.VISIBLE));
         mEmptyAction.setOnClickListener(v -> onEmptyAction());
         mProcessButton.setOnClickListener(v -> processSelection());
         mResetLook.setOnClickListener(v -> resetLook());
@@ -362,7 +368,7 @@ public class MainActivity extends Activity {
             block.addView(summary);
 
             ColorWheelView wheel = new ColorWheelView(this);
-            LinearLayout.LayoutParams wheelLp = new LinearLayout.LayoutParams(dp(140), dp(140));
+            LinearLayout.LayoutParams wheelLp = new LinearLayout.LayoutParams(dp(190), dp(190));
             wheelLp.topMargin = dp(8);
             wheel.setLayoutParams(wheelLp);
             wheel.setColor(mSettings.wheelHue[i], mSettings.wheelSat[i]);
@@ -519,7 +525,7 @@ public class MainActivity extends Activity {
         }
 
         updateColorMode();
-        setColorExpanded(false, false);
+        setColorExpanded(false);
     }
 
     private TextView makeChip(String text, int unused) {
@@ -554,11 +560,7 @@ public class MainActivity extends Activity {
         mSliderPanel.setVisibility(mColorMode == 1 ? View.VISIBLE : View.GONE);
     }
 
-    private void setColorExpanded(boolean expanded, boolean animate) {
-        if (animate) {
-            TransitionManager.beginDelayedTransition((ViewGroup) mColorContent.getParent(),
-                    new AutoTransition().setDuration(180));
-        }
+    private void setColorExpanded(boolean expanded) {
         mColorContent.setVisibility(expanded ? View.VISIBLE : View.GONE);
         mColorChevron.setText(expanded ? "▾" : "▸");
         mColorHeader.setContentDescription(getString(expanded
@@ -644,6 +646,13 @@ public class MainActivity extends Activity {
                 mCompare.isCompareEnabled() ? R.color.accent : R.color.text_dim));
     }
 
+    private void updateOneToOneUi(boolean oneToOne) {
+        mOneToOne.setSelected(oneToOne);
+        mOneToOne.setText(oneToOne ? R.string.action_fit : R.string.action_one_to_one);
+        mOneToOne.setContentDescription(getString(oneToOne
+                ? R.string.action_fit_desc : R.string.action_one_to_one_desc));
+    }
+
     private void openPreview(Uri uri) {
         String name;
         try {
@@ -658,8 +667,11 @@ public class MainActivity extends Activity {
         mPreviewError.setVisibility(View.GONE);
         mPreviewBusy.setVisibility(View.VISIBLE);
         mHoldButton.setVisibility(View.GONE);
+        mOneToOne.setVisibility(View.GONE);
         mPreviewBadge.setVisibility(View.GONE);
         mPreviewLabels.setVisibility(View.GONE);
+        mCompare.resetView();
+        updateOneToOneUi(false);
         setControlsEnabled(false);
         mProcessButton.setEnabled(false);
 
@@ -671,6 +683,7 @@ public class MainActivity extends Activity {
                 mPreviewError.setVisibility(View.GONE);
                 mCompare.setBitmaps(edited, baseline);
                 mCompare.setVisibility(View.VISIBLE);
+                mOneToOne.setVisibility(View.VISIBLE);
                 mPreviewBadge.setVisibility(View.VISIBLE);
                 setControlsEnabled(true);
                 updateCompareUi();
@@ -686,6 +699,7 @@ public class MainActivity extends Activity {
                 mPreviewBusy.setVisibility(View.GONE);
                 mPreviewError.setText(message);
                 mPreviewError.setVisibility(View.VISIBLE);
+                mOneToOne.setVisibility(View.GONE);
                 setControlsEnabled(false);
                 mProcessButton.setEnabled(false);
             }

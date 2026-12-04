@@ -25,7 +25,7 @@ public final class EditSettings {
     public final float[] saturationMap = new float[SATURATION_STEPS];
     public float satLimit = 0.95f;
     public int denoiseFactor = 100;
-    public boolean lce = true;
+    public boolean lce;
     public final float[] wheelHue = new float[WHEEL_COUNT];
     public final float[] wheelSat = new float[WHEEL_COUNT];
     public final float[] wheelLum = new float[WHEEL_COUNT];

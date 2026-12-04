@@ -88,7 +88,8 @@ loaded file at any time.
 - **A/B against the phone preview.** The left side is the JPEG preview embedded in the DNG — the
   image the phone's gallery shows — and the right side is the app's conversion. Drag the orange
   divider to compare, or use **A/B** / **Hold for default**. If a DNG has no embedded preview, the
-  comparison controls are disabled.
+  comparison controls are disabled. Pinch to zoom; the **1:1** chip maps one preview pixel to one
+  screen pixel and drag pans the crop. **Fit** returns to the whole frame.
 - **Color balance.** The color panel is collapsed by default. Open it to choose **Wheels** — three
   large Capture One-style wheels for shadows, midtones and highlights, one per row, each with hue,
   saturation and a separate light slider — or **Sliders**, the original eight per-hue saturation
@@ -105,6 +106,9 @@ loaded file at any time.
 
 Output folder, EXIF-affecting options and **Delete original** live in the overflow menu. Enabling
 **Delete original** asks for confirmation first.
+
+Fresh installs start with background processing, the `_DNGP` suffix and durable writes on; **Delete
+original** off; Natural mode, noise reduction on and local contrast off.
 
 ## DNG support
 

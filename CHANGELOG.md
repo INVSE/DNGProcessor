@@ -28,6 +28,8 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 - **Color balance wheels.** Shadows, midtones and highlights each get a hue/saturation wheel and a
   light slider. The grade is applied after film emulation, so it also tints black-and-white looks.
   Values are stored in preferences and used by background conversions.
+- **Preview zoom.** Pinch the live preview to zoom. The **1:1** chip maps one preview pixel to one
+  screen pixel and a one-finger drag pans the crop; **Fit** returns to the whole frame.
 - **Open stays available.** A permanent **Open** action in the top bar (also in the overflow menu)
   replaces the loaded DNG without restarting the app.
 - **Live A/B against the phone's DNG preview.** The left side is the JPEG preview embedded in the
@@ -61,8 +63,12 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 - The **About** text no longer talks about upstream releases or internal renderer versions; it
   describes what the app does, that it stays offline, and which DNGs it accepts.
 - The **Color balance** section is collapsed behind a header and expands on tap. Wheels are one per
-  row and larger; a **Sliders** mode keeps the original eight per-hue saturation controls. Type and
-  touch targets were increased across the darkroom.
+  row at 190dp; a **Sliders** mode keeps the original eight per-hue saturation controls. Type and
+  touch targets were increased across the darkroom. **Look** moved below **Color balance**, before
+  **Detail**.
+- Fresh-install defaults are background processing on, **Delete original** off, `_DNGP` suffix on,
+  durable writes on, Natural mode, noise reduction on and local contrast off. **Reset look** now
+  leaves local contrast off as well.
 
 ### Removed
 

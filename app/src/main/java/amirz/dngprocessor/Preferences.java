@@ -325,7 +325,7 @@ public class Preferences extends GlobalPreferences {
         settings.filmProfile = FilmProfile.Off.ordinal();
         settings.satLimit = 0.95f;
         settings.denoiseFactor = 100;
-        settings.lce = true;
+        settings.lce = false;
         return settings;
     }
 

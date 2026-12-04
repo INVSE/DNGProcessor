@@ -91,6 +91,10 @@
     <string name="action_process_n">Обработать %1$d</string>
     <string name="action_reset_look">Сбросить обработку</string>
     <string name="action_compare">A/B</string>
+    <string name="action_one_to_one">1:1</string>
+    <string name="action_fit">Вписать</string>
+    <string name="action_one_to_one_desc">Показать пиксели 1:1</string>
+    <string name="action_fit_desc">Вписать изображение в экран</string>
 
     <string name="section_look">Плёнка</string>
     <string name="section_mode">Режим</string>
