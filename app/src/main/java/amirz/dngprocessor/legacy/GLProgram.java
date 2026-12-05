@@ -28,6 +28,8 @@ public class GLProgram extends GLProgramBase {
     private final int mProgramSensorPreProcess;
     private final int mProgramSensorGreenDemosaic;
     private final int mProgramSensorToIntermediate;
+    private final int mProgramSensorRatio;
+    private final int mProgramRatioBilateral;
     private final int mProgramIntermediateAnalysis;
     private final int mProgramIntermediateBlur;
     private final int mProgramIntermediateToSRGB;
@@ -36,6 +38,7 @@ public class GLProgram extends GLProgramBase {
     private final int[] fbo = new int[1];
     private int inWidth, inHeight, cfaPattern;
     private GLTex mSensorUI, mGainMap, mSensor, mSensorG, mIntermediate, mBlurred;
+    private GLTex mRatioA, mRatioB;
     private GLTex mHistTex, mSaturationTex;
     private boolean mOutputTexturesReady;
     private float[] sigma;
@@ -49,6 +52,8 @@ public class GLProgram extends GLProgramBase {
         mProgramSensorPreProcess = createProgram(vertexShader, Shaders.FS_PREPROCESS);
         mProgramSensorGreenDemosaic = createProgram(vertexShader, Shaders.FS_GREENDEMOSAIC);
         mProgramSensorToIntermediate = createProgram(vertexShader, Shaders.FS_INTERMEDIATE);
+        mProgramSensorRatio = createProgram(vertexShader, Shaders.FS_RATIO_DEMOSAIC);
+        mProgramRatioBilateral = createProgram(vertexShader, Shaders.FS_RATIO_BILATERAL);
         mProgramIntermediateAnalysis = createProgram(vertexShader, Shaders.FS_ANALYSIS);
         mProgramIntermediateBlur = createProgram(vertexShader, Shaders.FS_BLUR);
         mProgramIntermediateToSRGB = createProgram(vertexShader, Shaders.FS_OUTPUT_V5);
@@ -133,6 +138,45 @@ public class GLProgram extends GLProgramBase {
         drawBlocks(inWidth, inHeight);
     }
 
+    /**
+     * Half-resolution chroma denoise in linear sensor RGB, before the sensor
+     * signal is converted to xyY. Works on R/G and B/G ratios so the green
+     * (luminance-carrying) channel is never filtered here.
+     *
+     * @param neutralRatio camera neutral as (R/G, B/G)
+     * @param greenNoise   (S, O) of the green channel, measured from the raw data
+     */
+    public void sensorChromaDenoise(float[] neutralRatio, float[] greenNoise, float radius) {
+        int hw = Math.max(1, (inWidth + 1) / 2);
+        int hh = Math.max(1, (inHeight + 1) / 2);
+
+        useProgram(mProgramSensorRatio);
+        seti("rawBuffer", 0);
+        seti("greenBuffer", 2);
+        seti("rawWidth", inWidth);
+        seti("rawHeight", inHeight);
+        seti("cfaPattern", cfaPattern);
+
+        mRatioA = new GLTex(hw, hh, 4, GLTex.Format.Float16, null);
+        mSensor.bind(GL_TEXTURE0);
+        mSensorG.bind(GL_TEXTURE2);
+        mRatioA.setFrameBuffer();
+        drawBlocks(hw, hh);
+
+        useProgram(mProgramRatioBilateral);
+        seti("ratioBuffer", 5);
+        seti("ratioWidth", hw);
+        seti("ratioHeight", hh);
+        setf("nrNeutralRatio", neutralRatio[0], neutralRatio[1]);
+        setf("nrGreenNoise", greenNoise[0], greenNoise[1]);
+        setf("nrRatioRadius", radius);
+
+        mRatioB = new GLTex(hw, hh, 4, GLTex.Format.Float16, null, GL_LINEAR);
+        mRatioA.bind(GL_TEXTURE5);
+        mRatioB.setFrameBuffer();
+        drawBlocks(hw, hh);
+    }
+
     public void prepareToIntermediate() {
         useProgram(mProgramSensorToIntermediate);
 
@@ -147,6 +191,14 @@ public class GLProgram extends GLProgramBase {
         // Load mosaic and green raw texture
         mSensor.bind(GL_TEXTURE0);
         mSensorG.bind(GL_TEXTURE2);
+
+        if (mRatioB != null) {
+            mRatioB.bind(GL_TEXTURE5);
+            seti("ratioBuffer", 5);
+            seti("nrChromaEnabled", 1);
+        } else {
+            seti("nrChromaEnabled", 0);
+        }
 
         // Configure frame buffer
         mIntermediate.setFrameBuffer();

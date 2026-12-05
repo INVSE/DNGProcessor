@@ -75,6 +75,7 @@ public final class DngDocument {
         legacy.nrMode = settings.nrMode;
         legacy.nrKc = settings.nrKc;
         legacy.nrKy = settings.nrKy;
+        legacy.shadowSatGain = settings.shadowSatGain;
         legacy.lce = Punch.lce(settings.punch);
         legacy.filmProfile = tuned.filmProfile;
         int channel = Base.channelMix(settings.base);

@@ -26,6 +26,8 @@ public final class EditSettings {
     public int nrMode;
     public float nrKc = 2.5f;
     public float nrKy = 1.25f;
+    /** Deep-shadow chroma gain, 1 = untouched. */
+    public float shadowSatGain = 0.5f;
     public final float[] wheelHue = new float[WHEEL_COUNT];
     public final float[] wheelSat = new float[WHEEL_COUNT];
     public final float[] wheelLum = new float[WHEEL_COUNT];
@@ -44,6 +46,7 @@ public final class EditSettings {
         copy.nrMode = nrMode;
         copy.nrKc = nrKc;
         copy.nrKy = nrKy;
+        copy.shadowSatGain = shadowSatGain;
         System.arraycopy(wheelHue, 0, copy.wheelHue, 0, WHEEL_COUNT);
         System.arraycopy(wheelSat, 0, copy.wheelSat, 0, WHEEL_COUNT);
         System.arraycopy(wheelLum, 0, copy.wheelLum, 0, WHEEL_COUNT);

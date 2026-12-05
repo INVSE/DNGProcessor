@@ -13,6 +13,17 @@ public class ProcessParams {
     /** Soft-weight widths in sigma units for the enhanced NR. */
     public float nrKc = 2.5f;
     public float nrKy = 1.25f;
+    /** Bound on the noise-scaled luma mean, in sigma_Y. */
+    public float nrDevK = 0f;
+    /** Explicit shadow tone: y' = max(y - black, 0) * (1 - strength * exp(-y'/pivot)). */
+    public float shadowToneStrength = 0.41f;
+    public float shadowTonePivot = 0.03f;
+    public float shadowToneBlack = 0.0005f;
+    /**
+     * Chroma gain in the deepest shadows: g(L) = mix(gain, 1, smoothstep(3, 10, L*)).
+     * Applied after the denoiser; 1 leaves the signal untouched.
+     */
+    public float shadowSatGain = 0.5f;
     public float[] saturationMap;
     public float satLimit;
     public boolean lce;

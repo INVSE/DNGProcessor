@@ -40,6 +40,8 @@
     <string name="post_processing_boosted">Усиленный</string>
     <string name="pref_noise_reduce_title">Шумоподавление</string>
     <string name="pref_noise_reduce_desc">Устраняет цветовые артефакты</string>
+    <string name="pref_nr_shadow_sat_title">Цвет в глубоких тенях</string>
+    <string name="pref_nr_shadow_sat_desc">Усиление цветности ниже L* 3, плавно до нуля к L* 10. Меньшие значения успокаивают цветные пятна в почти чёрных областях; 1.0 не трогает сигнал.</string>
     <string name="pref_nr_enhanced_title">Улучшенное шумоподавление (эксперимент)</string>
     <string name="pref_nr_enhanced_desc">Мягкие веса и усреднение в линейном свете; меняет эталонный вывод</string>
     <string name="pref_lce_title">Локальный контраст</string>

@@ -30,6 +30,7 @@
     <string name="pref_nr_enhanced" translatable="false">pref_nr_enhanced</string>
     <string name="pref_nr_kc" translatable="false">pref_nr_kc</string>
     <string name="pref_nr_ky" translatable="false">pref_nr_ky</string>
+    <string name="pref_nr_shadow_sat" translatable="false">pref_nr_shadow_sat</string>
     <string name="pref_lce" translatable="false">pref_lce</string>
     <string name="pref_forward_matrix" translatable="false">pref_forward_matrix</string>
     <string name="pref_gain_map" translatable="false">pref_gain_map</string>

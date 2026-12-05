@@ -6,6 +6,43 @@ date-based, monotonically increasing `versionCode` (`YYMMDD`).
 
 ## [Unreleased]
 
+### Added
+
+- **Enhanced noise reduction** (`Enhanced noise reduction` switch, off by default). A second output
+  stage renders through a soft-weighted pipeline: a green-noise model drives a half-resolution chroma
+  filter, an edge-guided plus-average runs only where the signal is below its own noise, and a bounded
+  luma mean removes remaining grain while preserving the local mean. On the reference frames the
+  enhanced path matches the v5 denoiser on luma noise (synthetic rms 1.34 / 1.13 / 0.91 against v5's
+  1.33 / 1.13 / 0.90 at k = 8 / 16 / 32) and reduces low-frequency colour error by 21-32 %.
+- **Deep-shadow colour** (`pref_nr_shadow_sat`, default 0.5). An explicit gain on the signal,
+  `g(L) = mix(gain, 1, smoothstep(3, 10, L*))`, applied after the denoiser. Midtones and highlights
+  are untouched by construction; the default halves chroma below L* 3 to calm colour mottle in
+  near-black areas. Setting it to 1.0 keeps the signal unmodified.
+- **Explicit shadow tone** for the enhanced path: `y' = max(y - black, 0) * (1 - strength * exp(-y'/pivot))`
+  with defaults 0.41 / 0.03 / 0.0005. It replaces the v5 desaturation crush as the black-floor
+  mechanism, so the enhanced path no longer desaturates the shadows to reach the reference clip.
+
+### Changed
+
+- The enhanced output stage uses `highp` precision; the v5 build keeps `mediump`. Forcing the
+  enhanced stage to `mediump` darkens midtones by up to 19 L, so the split is required, not cosmetic.
+- The chroma filter reconstructs `(R-G, B-G)` from a half-resolution pool and blends back to the
+  demosaiced value with an SNR mask, instead of replacing it. The previous substitution cost 45 % of
+  daylight texture and up to 5 units of colour error; the blend restores texHF 1.01 and MTF 101 %
+  while keeping the shadow chroma gain.
+
+### Known limitations
+
+- The deepest shadows (L* < 4) still carry low-frequency colour structure on some frames: measured
+  LF chroma error 3.1 against the unprocessed render, with a correlation length beyond 200 px. Raw
+  statistics show ~2 DN of tile-scale channel drift in the same region, so this is largely sensor
+  black-level/shading residue amplified by the shadow lift, not noise the filter can average away.
+  The **Deep-shadow colour** setting trades some of it for saturation.
+- The enhanced path is not bit-identical to the v5 path with noise reduction off; the difference is
+  a rendering-precision effect of the same order as the 3-LSB nuance already present between v5
+  builds.
+
+
 ### Changed
 
 - A rejected DNG now reports why: parser failures use a dedicated toast instead of the generic

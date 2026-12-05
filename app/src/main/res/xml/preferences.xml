@@ -64,6 +64,11 @@
             android:summary="@string/pref_nr_enhanced_desc"
             android:defaultValue="@bool/pref_nr_enhanced_default" />
 
+        <amirz.library.settings.TextPreference
+            android:key="@string/pref_nr_shadow_sat"
+            android:title="@string/pref_nr_shadow_sat_title"
+            android:defaultValue="@string/pref_nr_shadow_sat_default_text" />
+
         <SwitchPreference
             android:key="@string/pref_forward_matrix"
             android:title="@string/pref_forward_matrix_title"

@@ -166,3 +166,27 @@ it:
 4. Compare decoded pixels, not file hashes: EXIF rational offsets and thumbnail data can differ
    between runs, while the scan data must be identical. A small Java `ImageIO` comparison is enough;
    the expected result is `changed=0 maxdiff=0`.
+
+## Noise-fit unit test
+
+`parser/NoiseFitTest` (in `app/src/test/java/amirz/dngprocessor/legacy/`) builds a synthetic raw frame
+with known shot/read coefficients and checks that the calibration recovers them, that bad arguments are
+rejected, and that the output is never negative. It also pins the two bugs found while writing it: the
+scan must visit all four CFA phases, and a median-based sigma misreads scene texture as noise.
+
+## Hold-out frames
+
+The enhanced NR was fitted on `20241127_164822`, `20261011_142913` and `20251110_081150`. Three frames
+are kept out of that set for verification: `20260917_154935`, `20261007_114754` and
+`20261011_095749` (different sensor). They are rendered against an NR-off reference of the same frame
+and checked with the metric battery in `tools/` (bias, clip, dE16, dark-quarter cast, saturation ratio,
+texture HF, edge MTF).
+
+## Rule-liveness guard
+
+`tools/liveness-guard.sh <worktree> <baseline-night.jpg>` compiles each gated NR mechanism out
+(plus-average, chroma pass, luma rule) in throwaway copies of the tree, builds them, and instructs the
+operator to render one noise-dominated frame and compare hashes. A rule whose removal leaves the output
+byte-identical is reported as inert and the check fails. It exists because a probe-gated rule once sat
+dead while every report claimed it worked; it must be run for any build that touches the enhanced path.
+Nothing from the guard ships in the APK.

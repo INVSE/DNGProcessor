@@ -136,6 +136,10 @@ public class Preferences extends GlobalPreferences {
     public final FloatRef nrKy =
             new FloatRef(R.string.pref_nr_ky, R.integer.pref_nr_ky_default);
 
+    /** Stored as text, like the other numeric knobs. */
+    public final FloatRef shadowSatGain =
+            new FloatRef(R.string.pref_nr_shadow_sat, R.string.pref_nr_shadow_sat_default_text);
+
     public final BooleanRef lce =
             new BooleanRef(R.string.pref_lce,
                     R.bool.pref_lce_default);
@@ -336,6 +340,7 @@ public class Preferences extends GlobalPreferences {
         settings.nrMode = pref.nrEnhanced.get() ? 1 : 0;
         settings.nrKc = clampNr(pref.nrKc.get());
         settings.nrKy = clampNr(pref.nrKy.get());
+        settings.shadowSatGain = clampGain(pref.shadowSatGain.get());
         settings.wheelHue[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowHue.get();
         settings.wheelSat[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowSat.get();
         settings.wheelLum[EditSettings.WHEEL_SHADOWS] = pref.wheelShadowLum.get();
@@ -352,6 +357,14 @@ public class Preferences extends GlobalPreferences {
      * Hidden experimental knobs: never let a stale XML value (or NaN) leave a
      * wild threshold behind. Defaults are 2.5 / 1.25.
      */
+    /** Deep-shadow chroma gain is clamped to [0, 1]; 1 leaves the signal alone. */
+    private static float clampGain(float value) {
+        if (!(value >= 0f)) {
+            return 1f;
+        }
+        return Math.min(value, 1f);
+    }
+
     private static float clampNr(float value) {
         if (!(value >= 0.5f)) {
             return 0.5f;

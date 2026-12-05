@@ -4,6 +4,9 @@
 #define qPI 0.785398163397448309616f
 
 #ifdef PIPE_ENH
+// highp is required: compiling this shader at mediump darkens midtones by up to
+// 19 L and highlights by 38 L (measured), so the split is a hard requirement,
+// not a preference.
 precision highp float;
 #else
 precision mediump float;
@@ -24,6 +27,16 @@ uniform bool lce;
 #ifdef PIPE_ENH
 // Enhanced NR. Compiled out of the v5 build entirely.
 uniform float radiusDenoiseF; // enhanced: continuous radius, no int cast
+// Explicit shadow tone for the enhanced path: multiplies Y by
+// (1 - strength * exp(-Y / pivot)). 0 strength leaves the tone untouched.
+uniform float nrToneStrength;
+uniform float nrTonePivot;
+uniform float nrToneBlack;   // black point on linear Y, subtracted before the toe
+uniform float nrDevK;        // bound on the luma mean, in sigma_Y
+// Development probes (all default to the production behaviour):
+// Deep-shadow saturation gain: g(L) = mix(g0, 1, smoothstep(3, 10, L*)),
+// applied to the signal after the denoiser, so midtones are untouched.
+uniform float nrShadowSatGain;
 uniform vec2 nrK;             // (kC, kY): soft-weight widths in sigma units, e.g. (1.75, 1.25)
 
 // DNG NoiseProfile propagated to linear XYZ (see legacy/NoiseModel.java).
@@ -102,116 +115,51 @@ float sigmoid(float val, float transfer) {
 
 #ifdef PIPE_ENH
 const vec2 D50xy = vec2(0.345703f, 0.358539f);
+// The luma mean may move the pixel by at most nrDevK sigma_Y (runtime uniform).
+// Luma kernel width in sigma units (nrK.y) - the same 1.25 the v5 path used.
+// Chroma is denoised earlier, in linear sensor RGB, where it is well defined;
+// this stage only needs a noise-scaled luma mean so that the shared
+// "sharpenFactor < 0" term below keeps v5's exposure-dependent shadow lift.
+vec3 nrNoiseSigmaXYZ(vec3 XYZ)
+{
+    vec3 sensor = clamp(nrXYZtoSensor * XYZ, 0.f, 1.f);
+    vec3 varC = max(nrNoiseA * sensor + nrNoiseB, vec3(0.f));
+    mat3 mt = transpose(nrSensorToXYZ);
+    return sqrt(max(vec3(dot(mt[0] * mt[0], varC),
+                         dot(mt[1] * mt[1], varC),
+                         dot(mt[2] * mt[2], varC)), vec3(1e-12f)));
+}
 
-#define NR_STOP2 7.5625f   // (2.75 sigma)^2: stop expanding when no direction is similar enough
-#define NR_DESAT_T0 0.25f  // v5: 0.15
-#define NR_DESAT_Z 0.12f   // enhanced: at most ~6% luma loss (v5: up to 33%)
-
-// Like xyYtoXYZ(), but unclamped and with a neutral fallback instead of (0, Y, 0) green.
-vec3 xyYtoXYZnr(vec3 xyY) {
+// Fallback sigma for files without a usable noise model: local patch spread.
+vec3 xyYtoXYZnr(vec3 xyY)
+{
     vec2 c = xyY.y > 1e-4f ? xyY.xy : D50xy;
     float Y = max(xyY.z, 0.f);
     float k = Y / c.y;
     return vec3(c.x * k, Y, (1.f - c.x - c.y) * k);
 }
 
-// Per-pixel noise sigma from the sensor NoiseProfile. Returns
-// (sigma_x, sigma_y, sigma_Y): chromaticity sigmas for the xy thresholds and
-// the luminance sigma for dY. Chromaticity noise is ill-conditioned at very
-// low luminance; there the result saturates, which lets the filter average
-// chroma freely while dY still protects real luminance edges.
-vec3 nrNoiseSigma(vec3 XYZ) {
-    vec3 sensor = clamp(nrXYZtoSensor * XYZ, 0.f, 1.f);
-    vec3 varC = max(nrNoiseA * sensor + nrNoiseB, vec3(0.f));
-
-    mat3 mt = transpose(nrSensorToXYZ);
-    float vX = dot(mt[0] * mt[0], varC);
-    float vY = dot(mt[1] * mt[1], varC);
-    float vZ = dot(mt[2] * mt[2], varC);
-    float covXY = dot(mt[0] * mt[1], varC);
-    float covXZ = dot(mt[0] * mt[2], varC);
-    float covYZ = dot(mt[1] * mt[2], varC);
-
-    float sigY = sqrt(max(vY, 1e-10f));
-    float S = XYZ.x + XYZ.y + XYZ.z;
-    if (S <= 1e-6f || XYZ.y <= 1e-6f) {
-        return vec3(0.5f, 0.5f, sigY);
-    }
-
-    float x = XYZ.x / S;
-    float y = XYZ.y / S;
-    float invS2 = 1.f / (S * S);
-    float vx = invS2 * (
-            (1.f - x) * (1.f - x) * vX + x * x * vY + x * x * vZ
-            - 2.f * x * (1.f - x) * covXY
-            - 2.f * x * (1.f - x) * covXZ
-            + 2.f * x * x * covYZ);
-    float vy = invS2 * (
-            y * y * vX + (1.f - y) * (1.f - y) * vY + y * y * vZ
-            - 2.f * y * (1.f - y) * covXY
-            + 2.f * y * y * covXZ
-            - 2.f * y * (1.f - y) * covYZ);
-
-    return vec3(sqrt(clamp(vec2(vx, vy), 0.f, 0.25f)), sigY);
-}
-
-// Enhanced chroma NR: same directional ring search as v5, but
-//  - soft Gaussian weights, separate widths for chroma (kC) and luma (kY),
-//  - averaging in linear XYZ (not in xy), then back to chromaticity,
-//  - fractional radius: the last ring fades in instead of an int cliff.
-// Returns (x, y, weighted mean Y); Y itself is not modified here.
-vec3 nrChroma(ivec2 xyPos, vec3 mid, vec3 sigmaLocal, float R) {
-    vec3 sig = max(sigmaLocal, vec3(1e-5f));
-    if (nrNoiseEnabled == 1) {
-        sig = max(nrNoiseSigma(xyYtoXYZnr(mid)), vec3(1e-5f));
-    }
-    vec3 sumXYZ = xyYtoXYZnr(mid);
+// Noise-scaled luma mean over a +-2 diamond. Only luminance is averaged, so no
+// colour can bleed and no saturation can change.
+float nrLumaMean(ivec2 xyPos, vec3 mid, float sigY)
+{
+    float sum = mid.z;
     float wsum = 1.f;
-
-    float lastMinAngle = 0.f;
-    float rMax = ceil(R);
-    for (float radius = 1.f; radius <= rMax; radius += 1.f) {
-        float ringW = clamp(R - (radius - 1.f), 0.f, 1.f);
-        float expansion = radius * 2.f;
-        float minAngle = lastMinAngle;
-        float minD2 = NR_STOP2;
-
-        // Four rays per ring: -90, -45, 0, +45 deg around the best direction so far
-        for (int i = 0; i < 4; i++) {
-            float realAngle = lastMinAngle + (-hPI + float(i) * qPI) / sqrt(radius);
-            ivec2 c = xyPos + ivec2(
-                int(round(expansion * cos(realAngle))),
-                int(round(expansion * sin(realAngle)))
-            );
-
-            // Same bounds as v5 (last row excluded)
-            if (c.x >= 0 && c.x < intermediateWidth && c.y >= 0 && c.y < intermediateHeight - 1) {
-                vec3 n = texelFetch(intermediateBuffer, c, 0).xyz;
-                float dC = length((mid.xy - n.xy) / sig.xy) / nrK.x;
-                float dY = abs(mid.z - n.z) / sig.z / nrK.y;
-                float d2 = dC * dC + dY * dY;
-                if (d2 < minD2) {
-                    minD2 = d2;
-                    minAngle = realAngle;
-                }
-                // Hard 3-sigma cutoff: gaussian tails must not pull in far samples.
-                if (d2 >= 9.f) {
-                    continue;
-                }
-                float w = exp(-0.5f * d2) * ringW;
-                sumXYZ += w * xyYtoXYZnr(n);
-                wsum += w;
-            }
+    for (int dy = -2; dy <= 2; dy++) {
+        for (int dx = -2; dx <= 2; dx++) {
+            if (dx == 0 && dy == 0) continue;
+            if (dx * dx + dy * dy > 8) continue;
+            ivec2 c = xyPos + ivec2(dx, dy);
+            if (c.x < 0 || c.x >= intermediateWidth
+                    || c.y < 0 || c.y >= intermediateHeight - 1) continue;
+            float y = texelFetch(intermediateBuffer, c, 0).z;
+            float d = (y - mid.z) / max(sigY, 1e-5f) / nrK.y;
+            float w = exp(-0.5f * d * d);
+            sum += w * y;
+            wsum += w;
         }
-        if (minD2 >= NR_STOP2) {
-            break;
-        }
-        lastMinAngle = minAngle;
     }
-
-    float s = sumXYZ.x + sumXYZ.y + sumXYZ.z;
-    vec2 xy = s > 1e-4f ? sumXYZ.xy / s : mid.xy;
-    return vec3(xy, sumXYZ.y / wsum);
+    return sum / wsum;
 }
 #endif // PIPE_ENH
 
@@ -271,10 +219,20 @@ vec3 processPatch(ivec2 xyPos) {
 
     float lastMinAngle = 0.f;
 #ifdef PIPE_ENH
-    for (float radius = 1.f; radius <= 0.f; radius += 1.f) {
+    // The plus-average only helps where the chroma is noise-dominated. Gated by
+    // the local green SNR: full radius in shadow, none in daylight.
+    // Sensor-domain luminance noise: sigma = sqrt(S*z + O). The chromaticity
+    // sigma returned by nrNoiseSigmaXYZ is not a luminance sigma and cannot be
+    // compared with z directly (measured: it never crossed the threshold even in
+    // full daylight, so the gate stayed open everywhere).
+    float sigGate = max(sqrt(max(noiseProfile.x * max(mid.z, 0.f) + noiseProfile.y, 0.f)), 1e-5f);
+    float snrGate = mid.z / sigGate;
+    float gatePlus = 1.f - smoothstep(1.f, 3.f, snrGate);
+    float plusLimit = gatePlus > 0.02f ? float(radiusDenoise) : 0.f;
 #else
-    for (float radius = 1.f; radius <= float(radiusDenoise); radius += 1.f) {
+    float plusLimit = float(radiusDenoise);
 #endif
+    for (float radius = 1.f; radius <= plusLimit; radius += 1.f) {
 
         float expansion = radius * 2.f;
         float maxDist = 0.f;
@@ -313,12 +271,42 @@ vec3 processPatch(ivec2 xyPos) {
         lastMinAngle = minAngle;
     }
 
+    // 1.f in the v5 build: the enhanced path fades the noise-scaled luma lift
+    // out where the signal is below its own noise.
+    float nrFade = 1.f;
 #ifdef PIPE_ENH
-    float avgZ = sum.z / float(totalCount);
+    // Probe: when the v5 plus-average actually ran, take its result, so the two
+    // pipes can be compared with the same mechanism enabled.
+    if (plusLimit >= 1.f) {
+#ifdef PIPE_ENH
+        xy = mix(xy, sum.xy / float(totalCount), gatePlus);
+#else
+        xy = sum.xy / float(totalCount);
+#endif
+    }
+#endif
+#ifdef PIPE_ENH
+    // Deviation-only correction: the filter result is treated as an estimate of
+    // the noise component, and only that deviation is subtracted from the
+    // original pixel. A near-black pixel has a near-zero deviation, so it is
+    // left essentially untouched instead of being pulled to a local average.
+    float avgZ = mid.z;
     if (radiusDenoiseF > 0.f) {
-        vec3 r = nrChroma(xyPos, mid, sigmaLocal, radiusDenoiseF);
-        xy = r.xy;
-        avgZ = r.z;
+        // Chroma was denoised in linear sensor RGB by the half-resolution pass;
+        // this stage contributes only the noise-scaled luma mean. xy is left as
+        // the pixel's own chromaticity: no pull toward any white point.
+        vec3 sigXYZ = nrNoiseEnabled == 1
+                ? nrNoiseSigmaXYZ(xyYtoXYZnr(mid))
+                : max(sigmaLocal, vec3(1e-5f));
+        float sigY = max(sigXYZ.y, 1e-5f);
+        // The mean may only move luma by a noise-sized amount, and the shared
+        // "sharpenFactor < 0" term that consumes it is faded out where the
+        // signal is below its own noise: there, a mean is not an estimate.
+        avgZ = mid.z + clamp(nrLumaMean(xyPos, mid, sigY) - mid.z,
+                -nrDevK * sigY, nrDevK * sigY);
+        // The noise-scaled negative-sharpen lift is not used to set the black
+        // floor any more; the explicit curve below does that instead.
+        nrFade = 0.f;
     }
 #else
     xy = sum.xy / float(totalCount);
@@ -348,7 +336,8 @@ vec3 processPatch(ivec2 xyPos) {
         // Use this difference to boost pixel sharpness
         zDiff += min(sqrt(l) * 3.f, 1.f) * sharpenFactor * dz;
     } else if (sharpenFactor < 0.f) {
-        zDiff += sharpenFactor * (z - avgZ);
+        // nrFade is exactly 1.f in the v5 build, so its arithmetic is unchanged.
+        zDiff += sharpenFactor * (z - avgZ) * nrFade;
     }
 
     if (lce) {
@@ -366,17 +355,44 @@ vec3 processPatch(ivec2 xyPos) {
     // Apply sharpening and local contrast increase after hist eq
     z += zDiff;
 
+#ifdef PIPE_ENH
+    if (radiusDenoiseF > 0.f) {
+        // Bounded noise-scaled luma mean, applied to z only: xy is untouched, so
+        // this cannot move colour. Faded out where the signal is below its noise.
+        // Sensor-domain luminance sigma: sqrt(S*z + O). Using the chromaticity
+        // sigma here made the bound ~30x too wide in daylight and flattened midtone
+        // texture (measured: day texHF 0.43, MTF 71%).
+        float sigYp = max(sqrt(max(noiseProfile.x * max(mid.z, 0.f) + noiseProfile.y, 0.f)), 1e-5f);
+        float yMean = nrLumaMean(xyPos, mid, sigYp);
+        float yNew = mid.z + clamp(yMean - mid.z, -nrDevK * sigYp, nrDevK * sigYp);
+        // The rule must apply where the signal is BELOW its noise and vanish in
+        // daylight. The previous smoothstep was inverted: it averaged at full
+        // strength at midday, which is what flattened the midtones.
+        // Apply only where the signal is at or below ~1.5 sigma. Started at 3
+        // sigma, which lifted blacks above the reference on the ISO 640 frame
+        // (clip 0.91 % against the truth's 2.39 %): the extra band 2..3 sigma is
+        // too close to black to average without raising it.
+        float fade = 1.f - smoothstep(1.f, 2.f, mid.z / sigYp);
+        z = mix(z, yNew, fade);
+    }
+#endif
+
+#ifdef PIPE_ENH
+    // Explicit shadow tone on Y. Independent of the denoiser and of any
+    // desaturation: strength 0 is the per-ground-truth variant, 0.33 with a
+    // pivot near 0.02 reproduces the reference black floor.
+    if (radiusDenoiseF > 0.f) {
+        float zb = max(z - max(nrToneBlack, 0.f), 0.f);
+        float toe = exp(-zb / max(nrTonePivot, 1e-5f));
+        z = zb * (1.f - nrToneStrength * toe);
+    }
+#endif
+
     /**
     DENOISE BY DESATURATION
     **/
-#ifdef PIPE_ENH
-    if (radiusDenoiseF > 0.f) {
-        // Enhanced: later onset, at most half-way to D50, small luma loss
-        float s = 0.5f * clamp((distxy - NR_DESAT_T0) * 1.75f, 0.f, 1.f);
-        xy = mix(xy, D50xy, s);
-        z *= 1.f - NR_DESAT_Z * s;
-    }
-#else
+#ifndef PIPE_ENH
+    // v5 path only: the enhanced build replaces this with the joint bilateral.
     if (radiusDenoise > 0) {
         // Grayshift xy based on noise level
         float shiftFactor = clamp((distxy - 0.15f) * 1.75f, 0.f, 1.f);
@@ -583,5 +599,22 @@ void main() {
     if (colorGradeEnabled == 1) {
         encoded = colorGrade(encoded);
     }
+#ifdef PIPE_ENH
+    if (nrShadowSatGain < 0.999f) {
+        // gamma-decode inline: the shared helper is not present in this stage
+        vec3 dec = mix(encoded / 12.92f,
+                pow(max(encoded + 0.055f, vec3(0.f)) / 1.055f, vec3(2.4f)),
+                step(vec3(0.04045f), encoded));
+        // Signal-domain L* of the encoded pixel: recover linear luma, then the
+        // Lab lightness. Nothing here reads a noise estimate.
+        float Ylin = dot(dec, vec3(0.2126729f, 0.7151522f, 0.0721750f));
+        float Lstar = Ylin > 0.008856f
+                ? 116.f * pow(Ylin, 1.f / 3.f) - 16.f
+                : 903.3f * Ylin;
+        float g = mix(nrShadowSatGain, 1.f, smoothstep(3.f, 10.f, Lstar));
+        float Yenc = dot(encoded, vec3(0.2126f, 0.7152f, 0.0722f));
+        encoded = vec3(Yenc) + (encoded - vec3(Yenc)) * g;
+    }
+#endif
     color = vec4(encoded, 1.f);
 }

@@ -523,6 +523,8 @@ public class DngParser {
 
         Preferences pref = Preferences.global();
         DngDocument doc = parseDocument(Options.fromPreferences());
+        // TEMPORARY evaluation hook (uncommitted): synthetic Poisson-Gaussian noise injection.
+        byte[] rawIn = doc.raw;
         Bitmap argbOutput = Bitmap.createBitmap(doc.cropWidth, doc.cropHeight,
                 Bitmap.Config.ARGB_8888);
 
@@ -537,7 +539,7 @@ public class DngParser {
 
         try (amirz.dngprocessor.legacy.RawConverter converter =
                      new amirz.dngprocessor.legacy.RawConverter(
-                             doc.sensor, legacyProcess, doc.raw, argbOutput)) {
+                             doc.sensor, legacyProcess, rawIn, argbOutput)) {
             converter.sensorToIntermediate();
             NotifHandler.progress(mContext, steps[0] + ADD_STEPS, 1);
             converter.analyzeIntermediate();

@@ -19,6 +19,8 @@ public class Shaders {
 
     // Demosaicing
     public static String FS_INTERMEDIATE;
+    public static String FS_RATIO_DEMOSAIC;
+    public static String FS_RATIO_BILATERAL;
 
     // Demosaiced
     public static String FS_ANALYSIS;
@@ -34,6 +36,8 @@ public class Shaders {
         FS_PREPROCESS = readRaw(res, R.raw.legacy_stage1_1_fs);
         FS_GREENDEMOSAIC = readRaw(res, R.raw.legacy_stage1_2_fs);
         FS_INTERMEDIATE = readRaw(res, R.raw.legacy_stage1_3_fs);
+        FS_RATIO_DEMOSAIC = readRaw(res, R.raw.legacy_stage1_2b_fs);
+        FS_RATIO_BILATERAL = readRaw(res, R.raw.legacy_stage1_2c_fs);
         FS_ANALYSIS = readRaw(res, R.raw.legacy_stage2_1_fs);
         FS_BLUR = readRaw(res, R.raw.legacy_stage2_2_fs);
         String fsOutput = readRaw(res, R.raw.legacy_stage3_1_fs);

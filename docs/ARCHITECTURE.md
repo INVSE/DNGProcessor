@@ -78,6 +78,28 @@ The 2021 `StagePipeline` (`pipeline/`, `gl/`, `colorspace/`, `math/`, its shader
 `util/ShaderLoader`) was removed. It produced a noticeably flatter, brighter image than v5 and had no
 renderer-independent use.
 
+## Enhanced noise reduction (optional)
+
+The v5 denoiser is still the default. With **Enhanced noise reduction** on, `RawConverter` renders the
+same cached intermediate through `legacy_stage3_1_fs.glsl` compiled with `PIPE_ENH`, and the sensor
+stage additionally runs two half-resolution passes (`legacy_stage1_2b_fs` builds green-relative
+chroma, `legacy_stage1_2c_fs` pools it). The enhanced output stage differs from v5 in four places:
+
+1. **Chroma pooling** — `(R-G, B-G)` is pooled with luma-guided weights at a radius that grows as the
+   green SNR falls, then Wiener-compressed toward the pooled mean (`w = max(0, 1 - sigma^2/var)`).
+   The result is blended back to the demosaiced chroma with an SNR mask, so daylight keeps its own
+   colour and only noise-dominated pixels take the pooled value.
+2. **Plus-average** — v5's edge-guided plus search runs only while `z / sigma_Y < 3`.
+3. **Bounded luma mean** — the noise-scaled mean moves a pixel by at most `nrDevK * sigma_Y`
+   (1.5 by default) and fades out above 3 sigma.
+4. **Explicit shadow tone and shadow colour** — `y' = max(y - black, 0) * (1 - strength * exp(-y'/pivot))`
+   sets the black floor without desaturating, and `g(L) = mix(gain, 1, smoothstep(3, 10, L*))` trims
+   chroma in the deepest shadows only (`pref_nr_shadow_sat`, default 0.5).
+
+`PIPE_ENH` compiles at `highp`; the v5 build stays `mediump`, which is a hard requirement (mediump
+darkens midtones by up to 19 L). No colour is pulled toward a fixed point anywhere in the enhanced
+path: the chroma target is the local mean, never D50 or grey.
+
 ## Look model
 
 The darkroom distinguishes questions, not sliders. `params/Base` encodes the single spectral

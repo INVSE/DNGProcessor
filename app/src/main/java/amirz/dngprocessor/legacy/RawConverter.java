@@ -32,6 +32,8 @@ import amirz.dngprocessor.legacy.params.SensorParams;
 public class RawConverter implements AutoCloseable {
     private static final String TAG = "RawConverter";
     private static final boolean DEBUG = true;
+    /** See the call site: the measured model is not trustworthy yet. */
+    private static final boolean MEASURE_NOISE = false;
 
     /**
      * Matrix to convert from CIE XYZ colorspace to sRGB, Bradford-adapted to D65.
@@ -254,7 +256,22 @@ public class RawConverter implements AutoCloseable {
         for (int i = 0; i < 3; i++) {
             neutral[i] = sensor.neutralColorPoint[i].floatValue();
         }
-        noiseModel = NoiseModel.create(sensorToXYZ_D50, neutral, sensor.noiseProfile);
+        float[] noiseProfileUsed = sensor.noiseProfile;
+        if (process.nrMode > 0 && MEASURE_NOISE) {
+            // The tag is a fixed pair without an ISO term and can be several
+            // times off for this exposure; measure it from the frame itself.
+            // Off by default: the estimator below is not yet accurate enough to
+            // be trusted (it reads 2.1-2.4x the tag on the ISO 640 frame while
+            // block statistics say 1.15-1.3x), so the tag is used.
+            float[] measured = NoiseFit.fit(rawImageInput, sensor.inputWidth, sensor.inputHeight,
+                    sensor.inputStride, sensor.cfaVal, sensor.blackLevelPattern, sensor.whiteLevel,
+                    sensor.noiseProfile);
+            if (DEBUG) Log.d(TAG, "Noise fit measured=" + Arrays.toString(measured) + " diag=" + NoiseFit.lastDiag);
+            if (measured != null) {
+                noiseProfileUsed = measured;
+            }
+        }
+        noiseModel = NoiseModel.create(sensorToXYZ_D50, neutral, noiseProfileUsed);
         if (DEBUG) Log.d(TAG, "Noise model valid: " + noiseModel.isValid()
                 + " A=" + Arrays.toString(noiseModel.noiseA)
                 + " B=" + Arrays.toString(noiseModel.noiseB));
@@ -276,6 +293,17 @@ public class RawConverter implements AutoCloseable {
         square.setBlackWhiteLevel(sensor.blackLevelPattern, sensor.whiteLevel);
         square.sensorPreProcess(sensor.hotPixels, sensor.hotPixelsSize);
         square.greenDemosaic();
+        if (process.nrMode > 0 && noiseProfileUsed != null && noiseProfileUsed.length >= 6) {
+            // Chroma denoise in linear sensor RGB, before the sensor signal is
+            // clamped and converted to xyY: there the R/G and B/G ratios are
+            // well conditioned, while chromaticity at low signal is not.
+            float[] neutralRatio = {
+                    neutral[0] / neutral[1],
+                    neutral[2] / neutral[1]
+            };
+            float[] greenNoise = { noiseProfileUsed[2], noiseProfileUsed[3] };
+            square.sensorChromaDenoise(neutralRatio, greenNoise, process.nrKc);
+        }
 
         square.prepareToIntermediate();
         square.setNeutralPoint(sensor.neutralColorPoint, sensor.cfaVal);
@@ -374,6 +402,14 @@ public class RawConverter implements AutoCloseable {
         square.setTransforms2(XYZtoProPhoto, proPhotoToSRGB);
         square.setChannelMix(process.channelMatrix, process.channelMixEnabled);
         square.setf("nrK", process.nrKc, process.nrKy);
+        square.setf("nrShadowSatGain", process.shadowSatGain);
+        if (process.nrMode > 0) {
+            square.setf("nrToneStrength", process.shadowToneStrength);
+            square.setf("nrTonePivot", process.shadowTonePivot);
+            square.setf("nrToneBlack", process.shadowToneBlack);
+            square.setf("nrDevK", process.nrDevK);
+            square.seti("nrProbeNoClamp", 0);
+        }
         if (DEBUG) Log.d(TAG, "Enhanced NR kC=" + process.nrKc + " kY=" + process.nrKy);
         square.setDenoiseFactor(process.denoiseFactor);
         square.setSharpenFactor(process.sharpenFactor);
